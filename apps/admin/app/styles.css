@@ -82,6 +82,12 @@ select:focus-visible {
   background-color: white;
   font-size: 13px;
 }
+.academy-switcher-label {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
 .academy-switcher p {
   margin: 6px 0 0;
   font-size: 12px;
@@ -2330,6 +2336,10 @@ select:focus-visible {
 .student-detail-grid dd {
   margin: 0;
   overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.student-plan-start {
+  margin: 0;
   font-size: 14px;
 }
 .student-billing > header {

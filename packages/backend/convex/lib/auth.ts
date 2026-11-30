@@ -55,8 +55,12 @@ export function academyMemberships({
     ...teachers.map(profile => ({ profile, profileType: "teacher" as const })),
     ...students.map(profile => ({ profile, profileType: "student" as const })),
   ];
-  // Keep existing admin-first and teacher-first defaults for linked accounts.
-  profiles.sort((a, b) => Number(b.profile.userType === "Admin") - Number(a.profile.userType === "Admin"));
+  const isDependent = ({ profile }: (typeof profiles)[number]) =>
+    "guardianEmail" in profile && Boolean(profile.guardianEmail);
+  profiles.sort((a, b) =>
+    Number(b.profile.userType === "Admin") - Number(a.profile.userType === "Admin") ||
+    Number(isDependent(a)) - Number(isDependent(b)),
+  );
   for (const { profile, profileType } of profiles) {
     const role = profile.userType === "Admin" ? "admin" : profileType;
     for (const gymId of profile.gymIds) {

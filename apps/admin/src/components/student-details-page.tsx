@@ -472,6 +472,17 @@ export function StudentDetailsPage({
                   <dt>Data de nascimento</dt>
                   <dd>{dateLabel(student.dateOfBirth)}</dd>
                 </div>
+                {student.guardianEmail && (
+                  <div>
+                    <dt>Responsável</dt>
+                    <dd>
+                      {details?.guardianName && (
+                        <strong>{details.guardianName} · </strong>
+                      )}
+                      {student.guardianEmail}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt>Faixa / grau</dt>
                   <dd>
@@ -513,7 +524,7 @@ export function StudentDetailsPage({
                       : "Ativar aluno"}
                 </button>
               </header>
-              <p>
+              <p className="student-plan-start">
                 Início do plano: <strong>{dateLabel(plan.startDate)}</strong>
               </p>
               <p className="account-access-help">

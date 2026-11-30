@@ -2,6 +2,7 @@ import { assertAdminGymScope } from "./lib/auth";
 import { academyStudentDueDay, academyToday, assertActiveStudentCapacity, currentPlanPeriod, getStudentPlan, monthlyPaymentDueDate, studentPlanValidator, validateStudentPlan, withStudentPlan } from "./lib/studentPlans";
 import { mutation, query } from "./_generated/server";
 import { recordStudentGraduation } from "./lib/studentGraduation";
+import { INVITATION_PREFIX } from "./lib/accountInvitations";
 import { claimStudentPhoto, rejectPublicStudentPhoto, studentPhotoPath, withProtectedStudentPhoto } from "./lib/studentPhotos";
 import { assertDateOfBirth, assertDegree, beltValidator } from "./lib/validators";
 import { v } from "convex/values";
@@ -10,6 +11,7 @@ import type { Id } from "./_generated/dataModel";
 import {
   getAccessibleGymIds,
   getCurrentPrincipal,
+  getProfilesByClerkId,
   requireAcademyUnitAdmin,
   requireAdmin,
   requireStudentOrAdmin
@@ -181,7 +183,15 @@ export const getStudentDetailsForStaff = query({
     const student = await ctx.db.get(studentId);
     if (!student?.gymIds.some(gymId => gymIds.has(gymId))) return null;
     if (principal.isAdmin) {
-      return { role: "admin" as const, student: withProtectedStudentPhoto(student) };
+      let guardianName: string | undefined;
+      if (student.guardianEmail && student.clerkUserId && !student.clerkUserId.startsWith(INVITATION_PREFIX)) {
+        const { teachers, students } = await getProfilesByClerkId(ctx, student.clerkUserId);
+        const personalProfiles = [...teachers, ...students.filter(profile => !profile.guardianEmail)];
+        guardianName = personalProfiles.find(profile =>
+          profile.gymIds.some(gymId => gymIds.has(gymId)),
+        )?.name;
+      }
+      return { role: "admin" as const, student: withProtectedStudentPhoto(student), guardianName };
     }
     const { name, belt, degree } = student;
     return { role: "teacher" as const, student: { name, picture: studentPhotoPath(student), belt, degree } };

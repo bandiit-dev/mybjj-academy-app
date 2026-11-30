@@ -35,10 +35,38 @@ export function AcademySwitcher() {
   );
   if (!context || !academies || academies.length < 2) return null;
 
+  const dependents = academies.filter((profile) => profile.isDependent);
+  const hasDependents = dependents.length > 0;
+  const showAcademy =
+    new Set(academies.map((profile) => profile.gymId)).size > 1;
+  const renderOption = ({
+    gymId,
+    gymName,
+    role,
+    name,
+    studentId,
+  }: (typeof academies)[number]) => (
+    <option
+      key={academyProfileKey(gymId, studentId)}
+      value={academyProfileKey(gymId, studentId)}
+    >
+      {hasDependents
+        ? `${name}${role === "student" ? "" : ` · ${labels[role]}`}${showAcademy ? ` · ${gymName}` : ""}`
+        : role === "student"
+          ? `${name} · ${gymName}`
+          : `${gymName} · ${labels[role]}`}
+    </option>
+  );
+  const personalOptions = academies.filter((profile) => !profile.isDependent);
+
   return (
     <div className="academy-switcher">
       <label>
-        <span className="sr-only">Trocar academia ou perfil</span>
+        {hasDependents ? (
+          <span className="academy-switcher-label">Trocar perfil</span>
+        ) : (
+          <span className="sr-only">Trocar academia ou perfil</span>
+        )}
         <select
           className="academy-selector"
           value={academyProfileKey(
@@ -58,16 +86,20 @@ export function AcademySwitcher() {
               );
           }}
         >
-          {academies.map(({ gymId, gymName, role, name, studentId }) => (
-            <option
-              key={academyProfileKey(gymId, studentId)}
-              value={academyProfileKey(gymId, studentId)}
-            >
-              {role === "student"
-                ? `${name} · ${gymName}`
-                : `${gymName} · ${labels[role]}`}
-            </option>
-          ))}
+          {hasDependents ? (
+            <>
+              {personalOptions.length > 0 && (
+                <optgroup label="Meus perfis">
+                  {personalOptions.map(renderOption)}
+                </optgroup>
+              )}
+              <optgroup label="Dependentes">
+                {dependents.map(renderOption)}
+              </optgroup>
+            </>
+          ) : (
+            academies.map(renderOption)
+          )}
         </select>
       </label>
       {context.error && <p role="alert">{context.error}</p>}

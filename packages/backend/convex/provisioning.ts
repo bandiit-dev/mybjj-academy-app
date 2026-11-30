@@ -51,14 +51,16 @@ async function checkInvitationAllowed(
     ctx.db.query("teachers").withIndex("by_email", q => q.eq("email", email)).collect(),
     ctx.db.query("students").withIndex("by_email", q => q.eq("email", email)).collect(),
   ]);
-  const matches = [...teachers, ...students.filter(student => student._id !== args.studentId)];
+  const matches = [...teachers, ...students.filter(student =>
+    student._id !== args.studentId && student.guardianEmail !== email)];
   if (matches.some(profile =>
     profile.gymIds?.includes(args.gymId) ||
     (args.invitationId && profile.clerkUserId?.startsWith("invitation:"))
   )) throw new Error("A profile already exists for this email");
   if (args.existingClerkUserId) {
     const linked = await getProfilesByClerkId(ctx, args.existingClerkUserId);
-    if ([...linked.teachers, ...linked.students].some(profile => profile.gymIds.includes(args.gymId))) {
+    const personalProfiles = [...linked.teachers, ...linked.students.filter(student => !student.guardianEmail)];
+    if (personalProfiles.some(profile => profile.gymIds.includes(args.gymId))) {
       throw new Error("A profile already exists in this academy for this account");
     }
   }

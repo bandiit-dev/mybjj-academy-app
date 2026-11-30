@@ -170,6 +170,8 @@ export const listProfileAccess = query({
           ? choice.profile._id as Id<"students">
           : undefined,
         name: choice.profile.name,
+        isDependent: choice.role === "student" && "guardianEmail" in choice.profile &&
+          Boolean(choice.profile.guardianEmail),
       };
     }));
     return options.filter(option => option !== null);

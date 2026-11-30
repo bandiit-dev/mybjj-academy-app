@@ -578,3 +578,39 @@ test("a teacher can also select a guardian-linked child in the same academy", as
   await handler(selectAcademy)(ctx, {gymId: "gym_1"});
   assert.equal((await getCurrentPrincipal(ctx)).isAdmin, true);
 });
+
+test("a parent starts in their own profile and can select any of three linked children", async () => {
+  const ctx = context();
+  const parent = {
+    ...ctx,
+    auth: { getUserIdentity: async () => ({ subject: "parent" }) },
+  };
+  const children = [];
+  for (const name of ["Ana", "Lucas", "Júlia"]) {
+    children.push(await handler(insertInvitedStudent)(ctx, {
+      ...profile, name, email: name === "Ana" ? "parent@example.com" : "",
+      guardianEmail: "parent@example.com", existingClerkUserId: "parent",
+    }));
+  }
+  const personal = await handler(insertInvitedStudent)(ctx, {
+    ...profile, name: "Responsável", email: "parent@example.com", existingClerkUserId: "parent",
+  });
+  const childDetails = await handler(getStudentDetailsForStaff)(ctx, { studentId: children[0] });
+  assert.equal(childDetails.guardianName, "Responsável");
+  assert.equal(childDetails.student.guardianEmail, "parent@example.com");
+  const personalDetails = await handler(getStudentDetailsForStaff)(ctx, { studentId: personal });
+  assert.equal(personalDetails.guardianName, undefined);
+  await assert.rejects(handler(insertInvitedStudent)(ctx, {
+    ...profile, name: "Duplicado", email: "parent@example.com", existingClerkUserId: "parent",
+  }), /profile already exists/);
+  const options = await handler(listProfileAccess)(parent, {});
+  assert.deepEqual(options.map(({ studentId, isDependent }: { studentId: string; isDependent: boolean }) =>
+    [studentId, isDependent]), [[personal, false], ...children.map(id => [id, true])]);
+  assert.equal((await handler(getOnboardingStatus)(parent, {})).activeStudentId, personal);
+
+  for (const studentId of [...children, personal]) {
+    await handler(selectAcademy)(parent, { gymId: "gym_1", studentId });
+    assert.equal((await getCurrentPrincipal(parent)).student?._id, studentId);
+    assert.equal((await handler(getOnboardingStatus)(parent, {})).activeStudentId, studentId);
+  }
+});
