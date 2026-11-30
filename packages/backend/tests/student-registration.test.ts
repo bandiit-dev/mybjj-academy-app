@@ -6,6 +6,8 @@ import { getOnboardingStatus, listAcademyAccess, listProfileAccess, selectAcadem
 import { assertInvitationAllowed, insertInvitedStudent, insertInvitedTeacher, inviteExistingStudent, inviteStudent, inviteTeacher, updateInvitedStudent } from "../convex/provisioning";
 import { getCurrentPrincipal, requireAdmin } from "../convex/lib/auth";
 import { BELTS, assertDateOfBirth, beltValidator, teacherClassTypeValidator } from "../convex/lib/validators";
+import { awardDegree, getMyGraduation, getStudentProgress, listCandidates, saveRankDates } from "../convex/graduations";
+import { ibjjfBeltProgress } from "../convex/lib/ibjjfGraduation";
 
 const handler = (fn: unknown) => (fn as { _handler: (ctx: any, args: any) => Promise<any> })._handler;
 const profile = { name: "Aluno infantil", belt: "GrayWhite", degree: 0, gymId: "gym_1", unityId: "unity_1", picture: "", dateOfBirth: "2018-05-12" };
@@ -159,7 +161,9 @@ test("student rank changes are recorded once and visible only to the student and
   assert.equal(events[0].degree, 0);
   assert.equal(events[0].recordedAt, now);
   assert.equal(events[1].degree, 1);
-  assert.deepEqual(await history(view("student_user"), {}), events);
+  assert.deepEqual(await history(view("student_user"), { studentId }), []);
+  const ownHistory = await handler(getMyGraduation)(view("student_user"), { studentId });
+  assert.deepEqual(ownHistory, { belt: "Gray", degree: 0, beltStartedOn: student.beltStartedOn, degreeAwardedOn: undefined, awards: [] });
   assert.deepEqual(await history(view("local_teacher"), { studentId }), events);
   assert.deepEqual(await history(view("outside_teacher"), { studentId }), []);
   const peerId = await handler(createStudentWithoutAccount)(ctx, { ...profile, name: "Outro aluno" });
@@ -172,6 +176,68 @@ test("student rank changes are recorded once and visible only to the student and
   });
   assert.equal(await details(view("outside_teacher"), { studentId }), null);
   assert.equal(await details(view("student_user"), { studentId }), null);
+});
+
+test("IBJJF belt references use calendar months and the competitive age for the year", () => {
+  assert.deepEqual(ibjjfBeltProgress("Blue", "1990-10-01", "2024-02-29", "2026-02-27"), {
+    status: "waiting", nextBeltLabel: "Roxa", minimumAge: 16, minimumMonths: 24,
+    referenceDate: "2026-02-28", daysRemaining: 1,
+  });
+  assert.equal(ibjjfBeltProgress("Blue", "2009-12-31", undefined, "2026-01-01").status, "noMinimum");
+  assert.equal(ibjjfBeltProgress("Blue", "2008-12-31", undefined, "2026-01-01").status, "missingBeltDate");
+  assert.equal(ibjjfBeltProgress("White", undefined, undefined, "2026-01-01").status, "missingBirthDate");
+  assert.equal(ibjjfBeltProgress("Purple", "2009-12-31", "2024-01-01", "2026-12-31").referenceDate, "2027-01-01");
+  assert.equal(ibjjfBeltProgress("Brown", "2008-12-31", "2025-12-31", "2026-12-31").referenceDate, "2027-01-01");
+  assert.equal(ibjjfBeltProgress("GrayBlack", "2020-06-01", undefined, "2026-12-31").daysRemaining, 1);
+  assert.equal(ibjjfBeltProgress("GreenBlack", "2010-12-31", undefined, "2026-01-01").nextBeltLabel, "Azul ou Roxa");
+  assert.equal(ibjjfBeltProgress("Black", "1970-12-31", "1990-01-31", "2026-01-01").status, "reached");
+  assert.equal(ibjjfBeltProgress("Coral", undefined, undefined, "2026-01-01").status, "manual");
+  assert.equal(ibjjfBeltProgress("Red", undefined, undefined, "2026-01-01").status, "final");
+});
+
+test("teachers award a degree independently of the belt reference without exposing staff notes", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-11-30T16:00:00Z"));
+  const ctx = context();
+  const studentId = await handler(createStudentWithoutAccount)(ctx, { ...profile, belt: "Blue", degree: 1, dateOfBirth: "1998-09-04" });
+  const student = ctx.tables.students[0];
+  student.clerkUserId = "student_user";
+  ctx.tables.teachers.push(
+    { _id: "teacher_2", clerkUserId: "local_teacher", gymIds: ["gym_1"], userType: "Normal" },
+    { _id: "teacher_3", clerkUserId: "outside_teacher", gymIds: ["gym_2"], userType: "Normal" },
+  );
+  const view = (subject: string) => ({ ...ctx, auth: { getUserIdentity: async () => ({ subject }) } });
+  const expectedRank = { gymId: "gym_1", studentId, expectedBelt: "Blue", expectedDegree: 1 };
+  const change = { ...expectedRank, effectiveOn: "2026-11-30", notes: "Técnica consistente" };
+  const args = { studentId, refreshDay: "2026-11-30" };
+
+  assert.equal((await handler(getStudentProgress)(ctx, args)).progress.status, "missingBeltDate");
+  await assert.rejects(handler(saveRankDates)(view("local_teacher"), expectedRank), /administradores/);
+  await handler(saveRankDates)(ctx, { ...expectedRank, beltStartedOn: "2026-01-01" });
+  const before = await handler(getStudentProgress)(view("local_teacher"), args);
+  assert.equal(before.canManageDates, false);
+  assert.equal(before.canAwardDegree, true);
+  assert.equal(before.progress.status, "waiting");
+  assert.equal(before.progress.referenceDate, "2028-01-01");
+  assert.equal(await handler(getStudentProgress)(view("student_user"), args), null);
+
+  await assert.rejects(handler(awardDegree)(view("student_user"), change), /Acesso restrito/);
+  await assert.rejects(handler(awardDegree)(view("outside_teacher"), change), /Acesso restrito/);
+  await assert.rejects(handler(awardDegree)(view("local_teacher"), { ...change, effectiveOn: "2025-12-31" }), /última graduação/);
+  await handler(awardDegree)(view("local_teacher"), change);
+  await assert.rejects(handler(awardDegree)(view("local_teacher"), change), /graduação mudou/);
+  assert.equal(student.belt, "Blue");
+  assert.equal(student.degree, 2);
+  const candidates = await handler(listCandidates)(ctx, { gymId: "gym_1", studentIds: [studentId], refreshDay: args.refreshDay });
+  assert.deepEqual(candidates[0].progress, before.progress);
+
+  const ownHistory = await handler(getMyGraduation)(view("student_user"), { studentId });
+  assert.equal(ownHistory.awards.length, 1);
+  assert.equal(ownHistory.awards[0].degree, 2);
+  assert.equal(ownHistory.awards[0].date, "2026-11-30");
+  assert.equal("notes" in ownHistory.awards[0], false);
+  const staffHistory = await handler(getGraduationHistory)(ctx, { studentId });
+  assert.equal(staffHistory[0].notes, "Técnica consistente");
+  assert.equal(staffHistory[0].recordedBy, "local_teacher");
 });
 
 test("self-service student creation cannot assign admin privileges", async () => {

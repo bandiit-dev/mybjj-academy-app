@@ -1,0 +1,86 @@
+.form,
+.details {
+  display: grid;
+  gap: 1rem;
+}
+
+.details {
+  font-size: 14px;
+}
+
+.details header {
+  margin-bottom: 8px;
+}
+
+.panel > header {
+  margin-bottom: 1rem;
+}
+
+.section {
+  scroll-margin-top: 1rem;
+}
+
+.form p,
+.details p {
+  margin: 0;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem;
+}
+
+.fields label {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+}
+
+.fields input,
+.fields select,
+.fields textarea {
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border, #dedee1);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.fields textarea {
+  resize: vertical;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.block {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--border, #dedee1);
+  border-radius: 0.65rem;
+}
+
+.details h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.panel .beltTable {
+  margin-top: 0;
+}
+
+.muted {
+  color: var(--muted, #666);
+}
+
+.details .muted {
+  font-size: 13px;
+}

@@ -129,9 +129,13 @@ export const updateStudent = mutation({
     const plan = patch.plan ?? getStudentPlan(authResult.targetStudent);
     await assertActiveStudentCapacity(ctx, patch.gymIds ?? authResult.targetStudent.gymIds, plan, authResult.targetStudent);
     const updatedAt = Date.now();
-    await recordStudentGraduation(ctx, authResult.targetStudent, patch, updatedAt);
+    const graduationDates = await recordStudentGraduation(ctx, authResult.targetStudent, patch, updatedAt, {
+      recordedBy: authResult.identity.subject,
+      recordedByName: authResult.teacher?.name ?? authResult.student?.name,
+    });
     await ctx.db.patch(studentId, {
       ...patch,
+      ...graduationDates,
       ...await claimStudentPhoto(ctx, photoId, patch.gymIds ?? authResult.targetStudent.gymIds,
         authResult.identity.subject, authResult.targetStudent.photoId),
       plan,
@@ -188,14 +192,12 @@ export const getGraduationHistory = query({
   args: { studentId: v.optional(v.id("students")) },
   handler: async (ctx, { studentId }) => {
     const { gymIds, principal } = await getAccessibleGymIds(ctx);
-    const id = studentId ?? principal.student?._id;
-    if (!id) return [];
     const isStaff = principal.isAdmin || Boolean(principal.teacher);
-    if (!isStaff && id !== principal.student?._id) return [];
-    const student = await ctx.db.get(id);
+    if (!isStaff || !studentId) return [];
+    const student = await ctx.db.get(studentId);
     if (!student?.gymIds.some(gymId => gymIds.has(gymId))) return [];
     return ctx.db.query("studentGraduations")
-      .withIndex("by_studentId", q => q.eq("studentId", id))
+      .withIndex("by_studentId", q => q.eq("studentId", studentId))
       .order("desc")
       .collect();
   },

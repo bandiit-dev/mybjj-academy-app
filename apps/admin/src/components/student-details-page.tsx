@@ -14,7 +14,7 @@ import {
 } from "@mybjj/backend/convex/lib/studentPlans";
 import { AdminShell } from "@/components/dashboard";
 import { PortalImage } from "@/components/portal-image";
-import { StudentGraduationHistory } from "@/components/student-graduation-history";
+import { StudentGraduation } from "@/components/student-graduation";
 import { useAcademyDay } from "@/hooks/use-academy-day";
 
 const dateLabel = (date?: string) =>
@@ -296,6 +296,7 @@ function StudentAttendance({ studentId }: { studentId: Id<"students"> }) {
                   <th>Data</th>
                   <th>Horário</th>
                   <th>Unidade</th>
+                  <th>Registro</th>
                 </tr>
               </thead>
               <tbody>
@@ -309,6 +310,15 @@ function StudentAttendance({ studentId }: { studentId: Id<"students"> }) {
                       <td>{dateLabel(entry.date)}</td>
                       <td>{attendanceTime.format(entry.startsAt)}</td>
                       <td>{entry.units.join(", ") || "—"}</td>
+                      <td>
+                        <span
+                          className={`student-status ${entry.verified ? "active" : "pending"}`}
+                        >
+                          {entry.verified
+                            ? "Validada pela equipe"
+                            : "Confirmada pelo aluno"}
+                        </span>
+                      </td>
                     </tr>
                   ))}
               </tbody>
@@ -426,7 +436,8 @@ export function StudentDetailsPage({
                 {details.student.degree === 1 ? "grau" : "graus"}
               </p>
             </section>
-            <StudentGraduationHistory studentId={studentId} />
+            <StudentGraduation key={studentId} studentId={studentId} />
+            <StudentAttendance key={studentId} studentId={studentId} />
           </>
         ) : !student || !plan ? (
           <p>Aluno não encontrado.</p>
@@ -510,7 +521,7 @@ export function StudentDetailsPage({
                 histórico de pagamentos.
               </p>
             </section>
-            <StudentGraduationHistory studentId={studentId} />
+            <StudentGraduation key={studentId} studentId={studentId} />
             <StudentAttendance key={studentId} studentId={studentId} />
             <StudentBilling studentId={studentId} />
           </>

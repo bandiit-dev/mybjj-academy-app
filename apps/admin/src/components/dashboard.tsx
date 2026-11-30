@@ -15,6 +15,7 @@ import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { AcademySwitcher } from "@/components/academy-switcher";
+import { GraduationDashboard } from "@/components/graduation-dashboard";
 
 const asset = (name: string) => `/figma-dashboard/${name}`;
 const navItems = [
@@ -529,6 +530,7 @@ export function Dashboard() {
                 </div>
               )}
             </section>
+            <GraduationDashboard students={students} />
           </div>
           <div className="dashboard-list-column">
             <section className="panel attendance-panel">

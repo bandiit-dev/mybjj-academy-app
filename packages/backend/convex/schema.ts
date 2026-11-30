@@ -190,6 +190,8 @@ export default defineSchema({
     phone: v.string(),
     belt: beltValidator,
     degree: v.number(),
+    beltStartedOn: v.optional(v.string()),
+    degreeAwardedOn: v.optional(v.string()),
     gymIds: v.array(v.id("gyms")),
     unityIds: v.array(v.id("unities")),
     picture: v.string(),
@@ -209,7 +211,22 @@ export default defineSchema({
     belt: beltValidator,
     degree: v.number(),
     recordedAt: v.number(),
+    effectiveOn: v.optional(v.string()),
+    recordedBy: v.optional(v.string()),
+    recordedByName: v.optional(v.string()),
+    notes: v.optional(v.string()),
   }).index("by_studentId", ["studentId"]),
+
+  // Keep previously saved rules for deployments that already contain these records.
+  graduationRules: defineTable({
+    gymId: v.id("gyms"),
+    belt: beltValidator,
+    fromDegree: v.optional(v.number()),
+    nextBelt: v.optional(beltValidator),
+    minimumDegree: v.optional(v.number()),
+    minimumClasses: v.optional(v.number()),
+    minimumDays: v.optional(v.number()),
+  }).index("by_gymId_belt_fromDegree", ["gymId", "belt", "fromDegree"]),
 
   studentPayments: defineTable({
     studentId: v.id("students"), planType: planTypeValidator,

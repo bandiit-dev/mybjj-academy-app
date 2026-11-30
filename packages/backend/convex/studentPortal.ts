@@ -263,6 +263,7 @@ export const getOverview = query({
     return {
       today,
       profile: {
+        studentId: student._id,
         name: student.name,
         picture: studentPhotoPath(student),
         belt: student.belt,

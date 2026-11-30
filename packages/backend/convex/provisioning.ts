@@ -310,8 +310,12 @@ export const updateInvitedStudent = internalMutation({
     const previous = (await ctx.db.get(args.studentId))!;
     await assertActiveStudentCapacity(ctx, [args.gymId], args.plan ?? getStudentPlan(previous), previous);
     const updatedAt = Date.now();
-    await recordStudentGraduation(ctx, previous, args, updatedAt);
+    const graduationDates = await recordStudentGraduation(ctx, previous, args, updatedAt, {
+      recordedBy: principal.identity.subject,
+      recordedByName: principal.teacher?.name ?? principal.student?.name,
+    });
     await ctx.db.patch(args.studentId, {
+      ...graduationDates,
       ...(args.plan ? { plan: args.plan } : {}),
       guardianEmail: args.guardianEmail?.trim().toLowerCase(),
       name: args.name.trim(), email: args.email.trim().toLowerCase(), phone: (args.phone ?? "").trim(),

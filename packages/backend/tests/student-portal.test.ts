@@ -542,6 +542,10 @@ test("admin attendance history counts present sessions once, scoped to the stude
   );
   assert.equal(history.classes[0].title, "Fundamentos GI");
   assert.deepEqual(history.classes[0].units, ["Centro"]);
+  assert.equal(history.classes[0].verified, true);
+  assert.equal(history.classes[1].verified, false);
+  const teacher = { ...ctx, auth: { getUserIdentity: async () => ({ subject: "teacher-login" }) } };
+  assert.deepEqual(await handler(getStudentAttendanceHistory)(teacher, { studentId: "student" }), history);
   assert.deepEqual(
     await handler(getStudentAttendanceHistory)(ctx, {
       studentId: "other-student",
@@ -555,11 +559,11 @@ test("admin attendance history counts present sessions once, scoped to the stude
     handler(getStudentAttendanceHistory)(fixture().ctx, {
       studentId: "student",
     }),
-    /admin role required/,
+    /teacher or admin role required/,
   );
   tables.students[1].gymIds = ["elsewhere"];
   await assert.rejects(
-    handler(getStudentAttendanceHistory)(ctx, { studentId: "other-student" }),
+    handler(getStudentAttendanceHistory)(teacher, { studentId: "other-student" }),
     /student belongs to another/,
   );
 });

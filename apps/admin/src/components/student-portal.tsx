@@ -12,7 +12,6 @@ import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { useEffect, useId, useRef, useState } from "react";
 import { AdminShell } from "@/components/dashboard";
-import { StudentGraduationHistory } from "@/components/student-graduation-history";
 import styles from "./student-portal.module.css";
 
 type Overview = FunctionReturnType<typeof api.studentPortal.getOverview>;
@@ -337,9 +336,11 @@ function DateAttendanceDialog({
 }
 
 function Graduation({ profile }: Pick<Overview, "profile">) {
+  const history = useQuery(api.graduations.getMyGraduation, { studentId: profile.studentId });
+
   return (
     <section className={`${styles.card} ${styles.graduation}`}>
-      <h2>Minha graduação</h2>
+      <h2>Minha faixa</h2>
       <div
         className={`belt-line ${BELT_CLASSES[profile.belt]} ${styles.belt}`}
         aria-hidden="true"
@@ -358,7 +359,27 @@ function Graduation({ profile }: Pick<Overview, "profile">) {
           {profile.degree ? `${profile.degree}º grau` : "Sem grau"}
         </span>
       </div>
-      <p>Cada treino é mais um passo na sua jornada.</p>
+      {history === undefined ? (
+        <p role="status">Carregando histórico da faixa...</p>
+      ) : history && history.belt === profile.belt && (
+        <>
+          {history.beltStartedOn && (
+            <p>Faixa recebida em {paymentDate.format(dateOnly(history.beltStartedOn))}</p>
+          )}
+          {history.awards.length > 0 ? (
+            <ol className="student-graduation-history">
+              {history.awards.map((award) => (
+                <li key={award.id}>
+                  <strong>{award.degree}º grau</strong>
+                  <time dateTime={award.date}>{paymentDate.format(dateOnly(award.date))}</time>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p>Nenhum grau registrado nesta faixa.</p>
+          )}
+        </>
+      )}
     </section>
   );
 }
@@ -472,7 +493,6 @@ export function StudentPortal({ section = "home" }: { section?: Section }) {
               <div className={styles.sideCards}>
                 <Graduation profile={profile} />
                 <PaymentSummary payments={overview.payments} />
-                <StudentGraduationHistory className={styles.card} />
               </div>
             </div>
           </>

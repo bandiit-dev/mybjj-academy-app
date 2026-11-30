@@ -4,8 +4,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { classTitle } from "./classes";
 import {
+  getAccessibleGymIds,
   requireSessionTeacherOrAdmin,
-  requireStudentSelfOrAdmin,
 } from "./lib/auth";
 import { academyToday } from "./lib/studentPlans";
 
@@ -24,18 +24,17 @@ export function isStudentPresent(
 export const getStudentAttendanceHistory = query({
   args: { studentId: v.id("students") },
   handler: async (ctx, { studentId }) => {
-    const { isAdmin, teacher, student, targetStudent } =
-      await requireStudentSelfOrAdmin(ctx, studentId);
-    if (!isAdmin) throw new Error("Forbidden: admin role required");
-
-    const adminGyms = new Set([
-      ...(teacher?.gymIds ?? []),
-      ...(student?.gymIds ?? []),
-    ]);
+    const { principal, gymIds } = await getAccessibleGymIds(ctx);
+    if (!principal.isAdmin && !principal.teacher) {
+      throw new Error("Forbidden: teacher or admin role required");
+    }
+    const targetStudent = await ctx.db.get(studentId);
     const sharedGyms = new Set(
-      targetStudent.gymIds.filter((id) => adminGyms.has(id)),
+      targetStudent?.gymIds.filter((id) => gymIds.has(id)),
     );
-    const today = academyToday();
+    if (!sharedGyms.size) throw new Error("Forbidden: student belongs to another academy");
+    const now = Date.now();
+    const today = academyToday(now);
     const [attendance, enrollments] = await Promise.all([
       ctx.db
         .query("attendance")
@@ -73,6 +72,7 @@ export const getStudentAttendanceHistory = query({
           session !== null &&
           session.status !== "Cancelled" &&
           session.sessionDate <= today &&
+          session.startsAt <= now &&
           session.gymIds.some((id) => sharedGyms.has(id)),
       )
       .sort(
@@ -99,6 +99,7 @@ export const getStudentAttendanceHistory = query({
         sessionId: session._id,
         date: session.sessionDate,
         startsAt: session.startsAt,
+        verified: attendanceBySession.get(session._id) === "Present",
         title: classTitle(
           template?.gymIds.some((id) => sharedGyms.has(id))
             ? template

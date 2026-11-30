@@ -6,8 +6,7 @@ import { BELT_LABELS, type Belt } from "@mybjj/backend/convex/lib/validators";
 import { useQuery } from "convex/react";
 import { useId } from "react";
 
-const dateFormat = new Intl.DateTimeFormat("pt-BR", {
-  dateStyle: "short",
+const dateFormat = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "America/Sao_Paulo",
 });
 
@@ -17,18 +16,16 @@ function rankLabel(belt: Belt, degree: number) {
 
 export function StudentGraduationHistory({
   studentId,
-  className = "academy-card",
 }: {
-  studentId?: Id<"students">;
-  className?: string;
+  studentId: Id<"students">;
 }) {
   const entries = useQuery(api.students.getGraduationHistory, { studentId });
   const headingId = useId();
 
   return (
-    <section className={className} aria-labelledby={headingId}>
+    <section aria-labelledby={headingId}>
       <header>
-        <h2 id={headingId}>Histórico de graduação</h2>
+        <h3 id={headingId}>Histórico de graduação</h3>
       </header>
       {entries === undefined ? (
         <p role="status">Carregando histórico de graduação...</p>
@@ -38,26 +35,34 @@ export function StudentGraduationHistory({
         </p>
       ) : (
         <ol className="student-graduation-history">
-          {entries.map((entry) => (
-            <li key={entry._id}>
-              <div>
-                <strong>
-                  {entry.belt !== entry.previousBelt
-                    ? "Mudança de faixa"
-                    : entry.degree > entry.previousDegree
-                      ? "Grau concedido"
-                      : "Ajuste de grau"}
-                </strong>
-                <p>
-                  {rankLabel(entry.previousBelt, entry.previousDegree)} →{" "}
-                  {rankLabel(entry.belt, entry.degree)}
-                </p>
-              </div>
-              <time dateTime={new Date(entry.recordedAt).toISOString()}>
-                {dateFormat.format(entry.recordedAt)}
-              </time>
-            </li>
-          ))}
+          {entries.map((entry) => {
+            const date =
+              entry.effectiveOn ?? dateFormat.format(entry.recordedAt);
+            return (
+              <li key={entry._id}>
+                <div>
+                  <strong>
+                    {entry.belt !== entry.previousBelt
+                      ? "Mudança de faixa"
+                      : entry.degree > entry.previousDegree
+                        ? "Grau concedido"
+                        : "Ajuste de grau"}
+                  </strong>
+                  <p>
+                    {rankLabel(entry.previousBelt, entry.previousDegree)} →{" "}
+                    {rankLabel(entry.belt, entry.degree)}
+                  </p>
+                  {entry.recordedByName && (
+                    <p>Registrado por {entry.recordedByName}</p>
+                  )}
+                  {entry.notes && <p>{entry.notes}</p>}
+                </div>
+                <time dateTime={date}>
+                  {date.split("-").reverse().join("/")}
+                </time>
+              </li>
+            );
+          })}
         </ol>
       )}
     </section>
