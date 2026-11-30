@@ -10,7 +10,8 @@ import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
+import { toast } from "react-toastify/unstyled";
 import { AdminShell } from "@/components/dashboard";
 import { ClassScheduleChanges } from "@/components/class-schedule-changes";
 import { PortalImage } from "@/components/portal-image";
@@ -103,11 +104,12 @@ function SessionRecord({
 }) {
   const data = useQuery(api.classSessions.getStaffSessionLog, { sessionId });
   const save = useMutation(api.classSessions.saveStaffSessionLog);
-  const correctAttendance = useMutation(api.classSessions.correctStaffSessionAttendance);
+  const correctAttendance = useMutation(
+    api.classSessions.correctStaffSessionAttendance,
+  );
   const [draftNotes, setDraftNotes] = useState<string>();
   const [draftTeacherId, setDraftTeacherId] = useState<string>();
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const formId = useId();
   const [busy, setBusy] = useState(false);
   const [correcting, setCorrecting] = useState<Id<"students">>();
   const [attendanceError, setAttendanceError] = useState("");
@@ -123,7 +125,9 @@ function SessionRecord({
     try {
       await correctAttendance({ sessionId, studentId, status });
     } catch (cause) {
-      setAttendanceError(errorMessage(cause, "Não foi possível corrigir a presença."));
+      setAttendanceError(
+        errorMessage(cause, "Não foi possível corrigir a presença."),
+      );
     } finally {
       setCorrecting(undefined);
     }
@@ -141,9 +145,8 @@ function SessionRecord({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || !canSave) return;
     setBusy(true);
-    setMessage("");
-    setError("");
     try {
       await save({
         sessionId,
@@ -152,9 +155,9 @@ function SessionRecord({
       });
       setDraftNotes(undefined);
       setDraftTeacherId(undefined);
-      setMessage("Registro salvo.");
+      toast.success("Registro salvo.");
     } catch (cause) {
-      setError(errorMessage(cause, "Não foi possível salvar o registro."));
+      toast.error(errorMessage(cause, "Não foi possível salvar o registro."));
     } finally {
       setBusy(false);
     }
@@ -168,7 +171,7 @@ function SessionRecord({
       <header>
         <h2 id="class-session-heading">Aula de {dateLabel(date)}</h2>
       </header>
-      <form className="class-history-form" onSubmit={submit}>
+      <form id={formId} className="class-history-form" onSubmit={submit}>
         {data.isAdmin ? (
           <label className="management-field">
             <span>Professor responsável</span>
@@ -203,19 +206,6 @@ function SessionRecord({
             placeholder="Ex.: técnicas praticadas ou observações sobre a turma"
           />
         </label>
-        <button
-          className="button primary"
-          type="submit"
-          disabled={busy || !canSave}
-        >
-          {busy ? "Salvando..." : "Salvar registro"}
-        </button>
-        {message && <p role="status">{message}</p>}
-        {error && (
-          <p className="payment-error" role="alert">
-            {error}
-          </p>
-        )}
       </form>
       <div className="class-session-roster">
         <h3>Alunos da aula ({data.students.length})</h3>
@@ -227,7 +217,9 @@ function SessionRecord({
           availableStudents={data.availableStudents}
         />
         {attendanceError && (
-          <p className="payment-error" role="alert">{attendanceError}</p>
+          <p className="payment-error" role="alert">
+            {attendanceError}
+          </p>
         )}
         {data.students.length ? (
           <ul className="class-session-students">
@@ -270,18 +262,28 @@ function SessionRecord({
                 </div>
                 <label className="management-field">
                   <select
-                    value={student.status === "Confirmed" ? "Unmarked" : student.status}
+                    value={
+                      student.status === "Confirmed"
+                        ? "Unmarked"
+                        : student.status
+                    }
                     aria-label={`Presença de ${student.name}`}
                     disabled={correcting !== undefined}
-                    onChange={event => {
+                    onChange={(event) => {
                       const status = event.target.value;
-                      if (status === "Present" || status === "Absent" || status === "Unmarked") {
+                      if (
+                        status === "Present" ||
+                        status === "Absent" ||
+                        status === "Unmarked"
+                      ) {
                         void changeAttendance(student.id, status);
                       }
                     }}
                   >
                     <option value="Unmarked">
-                      {student.status === "Confirmed" ? rosterLabel.Confirmed : "Sem registro da equipe"}
+                      {student.status === "Confirmed"
+                        ? rosterLabel.Confirmed
+                        : "Sem registro da equipe"}
                     </option>
                     <option value="Present">{rosterLabel.Present}</option>
                     <option value="Absent">{rosterLabel.Absent}</option>
@@ -293,6 +295,16 @@ function SessionRecord({
         ) : (
           <p className="empty-copy">Nenhum aluno registrado nesta aula.</p>
         )}
+      </div>
+      <div>
+        <button
+          className="button primary"
+          type="submit"
+          form={formId}
+          disabled={busy || !canSave}
+        >
+          {busy ? "Salvando..." : "Salvar registro"}
+        </button>
       </div>
     </section>
   );
@@ -361,8 +373,10 @@ export function ClassDetailsPage({ classId }: { classId: Id<"classes"> }) {
                           ? " · Registro pendente"
                           : item.status === "Cancelled"
                             ? " · Cancelada"
+                            : ""}
+                        {item.originalStartsAt !== undefined
+                          ? " · Reagendada"
                           : ""}
-                        {item.originalStartsAt !== undefined ? " · Reagendada" : ""}
                       </option>
                     ))}
                   </select>

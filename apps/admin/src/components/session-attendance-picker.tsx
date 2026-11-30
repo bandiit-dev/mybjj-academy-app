@@ -10,6 +10,7 @@ import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { useId, useRef, useState, type FormEvent } from "react";
+import { toast } from "react-toastify/unstyled";
 import styles from "./session-attendance-picker.module.css";
 
 type SessionLog = FunctionReturnType<
@@ -42,7 +43,6 @@ export function SessionAttendancePicker({
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Id<"students">[]>([]);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   const present = roster.filter((student) => student.status === "Present");
@@ -62,7 +62,6 @@ export function SessionAttendancePicker({
     setSearch("");
     setSelected([]);
     setError("");
-    setMessage("");
     dialog.current?.showModal();
   }
 
@@ -74,7 +73,7 @@ export function SessionAttendancePicker({
     try {
       await mark({ sessionId, studentIds: pending });
       dialog.current?.close();
-      setMessage(
+      toast.success(
         pending.length === 1
           ? "Presença registrada."
           : `${pending.length} presenças registradas.`,
@@ -95,7 +94,6 @@ export function SessionAttendancePicker({
       <button className="button secondary" type="button" onClick={open}>
         Marcar presença
       </button>
-      {message && <p role="status">{message}</p>}
       <dialog
         ref={dialog}
         className={styles.dialog}

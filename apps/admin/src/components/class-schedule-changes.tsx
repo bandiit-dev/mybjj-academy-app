@@ -6,6 +6,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { useState, type FormEvent } from "react";
+import { toast } from "react-toastify/unstyled";
 
 type ScheduleOccurrence = Extract<
   FunctionReturnType<typeof api.classSessions.getStaffScheduleOccurrence>,
@@ -30,7 +31,7 @@ function ScheduleOccurrenceForm({
   selectedDate: string;
   today: string;
   occurrence: ScheduleOccurrence;
-  onSaved: (message: string) => void;
+  onSaved: () => void;
 }) {
   const changeSchedule = useMutation(
     api.classSessions.changeStaffScheduleOccurrence,
@@ -77,7 +78,8 @@ function ScheduleOccurrenceForm({
                       : null,
               },
       });
-      onSaved(
+      onSaved();
+      toast.success(
         change === "cancel" ? "Ocorrência cancelada." : "Alterações salvas.",
       );
     } catch (cause) {
@@ -107,7 +109,9 @@ function ScheduleOccurrenceForm({
           ` · ${occurrence.teacherNames.join(", ")}`}
       </p>
       {occurrence.originalDate !== occurrence.date && (
-        <p>Data original da aula · {dateLabel(occurrence.originalDate)}</p>
+        <p className="account-access-help">
+          Data original da aula · {dateLabel(occurrence.originalDate)}
+        </p>
       )}
       {occurrence.status === "Cancelled" ? (
         <p className="empty-copy">Aula cancelada.</p>
@@ -193,7 +197,6 @@ export function ClassScheduleChanges({
   nextDate: string;
 }) {
   const [selected, setSelected] = useState<string>();
-  const [message, setMessage] = useState("");
   const date = selected ?? nextDate;
   const occurrence = useQuery(
     api.classSessions.getStaffScheduleOccurrence,
@@ -208,16 +211,15 @@ export function ClassScheduleChanges({
       <header>
         <h2>Alterações na programação</h2>
       </header>
-      <p>Altere uma ocorrência. A programação semanal continua igual.</p>
+      <p className="account-access-help">
+        Altere uma ocorrência. A programação semanal continua igual.
+      </p>
       <label className="management-field class-history-picker">
         <span>Data da ocorrência</span>
         <input
           type="date"
           value={date}
-          onChange={(event) => {
-            setSelected(event.target.value);
-            setMessage("");
-          }}
+          onChange={(event) => setSelected(event.target.value)}
         />
       </label>
       {!date || occurrence === null ? (
@@ -235,13 +237,9 @@ export function ClassScheduleChanges({
           selectedDate={date}
           today={today}
           occurrence={occurrence}
-          onSaved={(savedMessage) => {
-            setSelected(date);
-            setMessage(savedMessage);
-          }}
+          onSaved={() => setSelected(date)}
         />
       )}
-      {message && <p role="status">{message}</p>}
     </section>
   );
 }

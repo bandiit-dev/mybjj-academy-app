@@ -4,6 +4,8 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { ptBR } from "@clerk/localizations/pt-BR";
 
 import { ConvexClientProvider } from "@/providers/convex-client-provider";
+import { PortalToasts } from "@/components/portal-toasts";
+import "react-toastify/ReactToastify.css";
 import "./styles.css";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
@@ -33,6 +35,7 @@ export default function RootLayout({
       <html lang="pt-BR">
         <body className={geist.variable}>
           <ConvexClientProvider>{children}</ConvexClientProvider>
+          <PortalToasts />
         </body>
       </html>
     </ClerkProvider>

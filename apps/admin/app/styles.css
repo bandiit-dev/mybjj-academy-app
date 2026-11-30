@@ -2794,6 +2794,7 @@ select:focus-visible {
 .class-schedule-form {
   display: grid;
   gap: 12px;
+  font-size: 14px;
 }
 .class-schedule-form p {
   margin: 0;
@@ -2811,9 +2812,6 @@ select:focus-visible {
 }
 .class-history-form textarea {
   resize: vertical;
-}
-.class-session-roster {
-  margin-top: 24px;
 }
 .class-session-roster h3 {
   font-size: 15px;

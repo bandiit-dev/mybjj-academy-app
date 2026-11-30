@@ -17,6 +17,7 @@
     "next": "15.5.29",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-toastify": "^11.2.0",
     "@clerk/localizations": "^3.37.11"
   },
   "devDependencies": {
