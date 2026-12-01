@@ -5,6 +5,7 @@ import type { Id } from "@mybjj/backend/convex/_generated/dataModel";
 import { BELT_LABELS, type Belt } from "@mybjj/backend/convex/lib/validators";
 import { useQuery } from "convex/react";
 import { useId } from "react";
+import styles from "./graduation.module.css";
 
 const dateFormat = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "America/Sao_Paulo",
@@ -23,24 +24,24 @@ export function StudentGraduationHistory({
   const headingId = useId();
 
   return (
-    <section aria-labelledby={headingId}>
-      <header>
-        <h3 id={headingId}>Histórico de graduação</h3>
-      </header>
+    <section className={styles.history} aria-labelledby={headingId}>
+      <h3 id={headingId}>Histórico de graduação</h3>
       {entries === undefined ? (
-        <p role="status">Carregando histórico de graduação...</p>
+        <p className="empty-copy" role="status">
+          Carregando histórico de graduação...
+        </p>
       ) : entries.length === 0 ? (
         <p className="empty-copy">
           Nenhuma mudança de faixa ou grau registrada.
         </p>
       ) : (
-        <ol className="student-graduation-history">
+        <ol className={styles.timeline} role="list">
           {entries.map((entry) => {
             const date =
               entry.effectiveOn ?? dateFormat.format(entry.recordedAt);
             return (
               <li key={entry._id}>
-                <div>
+                <div className={styles.historyEntryHeading}>
                   <strong>
                     {entry.belt !== entry.previousBelt
                       ? "Mudança de faixa"
@@ -48,18 +49,20 @@ export function StudentGraduationHistory({
                         ? "Grau concedido"
                         : "Ajuste de grau"}
                   </strong>
-                  <p>
-                    {rankLabel(entry.previousBelt, entry.previousDegree)} →{" "}
-                    {rankLabel(entry.belt, entry.degree)}
-                  </p>
-                  {entry.recordedByName && (
-                    <p>Registrado por {entry.recordedByName}</p>
-                  )}
-                  {entry.notes && <p>{entry.notes}</p>}
+                  <time dateTime={date}>
+                    {date.split("-").reverse().join("/")}
+                  </time>
                 </div>
-                <time dateTime={date}>
-                  {date.split("-").reverse().join("/")}
-                </time>
+                <p>
+                  {rankLabel(entry.previousBelt, entry.previousDegree)} →{" "}
+                  {rankLabel(entry.belt, entry.degree)}
+                </p>
+                {entry.recordedByName && (
+                  <p className={styles.muted}>
+                    Registrado por {entry.recordedByName}
+                  </p>
+                )}
+                {entry.notes && <p className={styles.muted}>{entry.notes}</p>}
               </li>
             );
           })}

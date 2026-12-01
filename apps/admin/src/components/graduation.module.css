@@ -8,10 +8,6 @@
   font-size: 14px;
 }
 
-.details header {
-  margin-bottom: 8px;
-}
-
 .panel > header {
   margin-bottom: 1rem;
 }
@@ -71,6 +67,126 @@
 .details h3 {
   margin: 0;
   font-size: 14px;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 0.75rem;
+}
+
+.nextBelt {
+  background: var(--paper);
+}
+
+.details .rankLabel {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.currentBelt,
+.reference,
+.historyEntryHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.currentBelt i {
+  flex: 0 0 32px;
+}
+
+.rankName {
+  font-size: 16px;
+}
+
+.degree {
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.35rem;
+  background: #f4f4f5;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rankDates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  margin: 0.35rem 0 0;
+}
+
+.rankDates dt {
+  margin-bottom: 0.25rem;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.rankDates dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.referenceDate {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.reference {
+  gap: 0.75rem;
+}
+
+.reference p {
+  flex: 1 1 32rem;
+  line-height: 1.5;
+}
+
+.history {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline li {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+  margin-left: 0.25rem;
+  padding: 0 0 1rem 1rem;
+  border-left: 1px solid var(--border);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.timeline li::before {
+  position: absolute;
+  top: 0.35rem;
+  left: -0.25rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--muted);
+  content: "";
+}
+
+.timeline li:last-child {
+  padding-bottom: 0;
+  border-left-color: transparent;
+}
+
+.historyEntryHeading time {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .panel .beltTable {

@@ -2,7 +2,10 @@
 
 import { api } from "@mybjj/backend/convex/_generated/api";
 import type { Id } from "@mybjj/backend/convex/_generated/dataModel";
-import { BELT_LABELS } from "@mybjj/backend/convex/lib/validators";
+import {
+  BELT_CLASSES,
+  BELT_LABELS,
+} from "@mybjj/backend/convex/lib/validators";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -32,7 +35,7 @@ export function beltTimeLabel(
 
 function BeltProgress({ progress }: { progress: Progress }) {
   const target =
-    "nextBeltLabel" in progress ? ` · ${progress.nextBeltLabel}` : "";
+    "nextBeltLabel" in progress ? progress.nextBeltLabel : undefined;
   const descriptions = {
     missingBirthDate:
       "Informe a data de nascimento na ficha do aluno para calcular a referência por categoria.",
@@ -45,13 +48,19 @@ function BeltProgress({ progress }: { progress: Progress }) {
     final: "A faixa vermelha é a última faixa do sistema de graduação.",
   };
   return (
-    <section className={styles.block}>
-      <h3>Próxima faixa{target}</h3>
+    <section className={`${styles.block} ${styles.nextBelt}`}>
+      <h3 className={styles.rankLabel}>Próxima faixa</h3>
+      {target && <strong className={styles.rankName}>{target}</strong>}
       {"daysRemaining" in progress ? (
         <>
-          <strong>{beltTimeLabel(progress)}</strong>
-          <p className={styles.muted}>
-            Data de referência · {graduationDateLabel(progress.referenceDate)}
+          <p className={styles.referenceDate}>
+            <strong>{beltTimeLabel(progress)}</strong>
+            <span className={styles.muted}>
+              Data de referência em{" "}
+              <time dateTime={progress.referenceDate}>
+                {graduationDateLabel(progress.referenceDate)}
+              </time>
+            </span>
           </p>
         </>
       ) : (
@@ -233,7 +242,7 @@ export function StudentGraduation({
             {details.canAwardDegree && details.degree < 7 && (
               <button
                 type="button"
-                className="button secondary"
+                className="button primary"
                 onClick={() => openEditor("award")}
               >
                 Registrar grau
@@ -243,34 +252,49 @@ export function StudentGraduation({
         )}
       </header>
       {details === undefined ? (
-        <p role="status">Carregando graduação...</p>
+        <p className="empty-copy" role="status">
+          Carregando graduação...
+        </p>
       ) : (
         details && (
           <div className={styles.details}>
-            <strong>
-              Faixa {BELT_LABELS[details.belt]} ·{" "}
-              {details.degree ? `${details.degree}º grau` : "Sem grau"}
-            </strong>
-            <dl className="student-detail-grid">
-              <div>
-                <dt>Entrada na faixa atual</dt>
-                <dd>{graduationDateLabel(details.beltStartedOn)}</dd>
-              </div>
-              {details.degree > 0 && (
-                <div>
-                  <dt>Último grau</dt>
-                  <dd>{graduationDateLabel(details.degreeAwardedOn)}</dd>
+            <div className={styles.summary}>
+              <section className={styles.block}>
+                <h3 className={styles.rankLabel}>Faixa atual</h3>
+                <div className={styles.currentBelt}>
+                  <i
+                    className={`belt-line ${BELT_CLASSES[details.belt]}`}
+                    aria-hidden="true"
+                  />
+                  <strong className={styles.rankName}>
+                    {BELT_LABELS[details.belt]}
+                  </strong>
+                  <span className={styles.degree}>
+                    {details.degree ? `${details.degree}º grau` : "Sem grau"}
+                  </span>
                 </div>
-              )}
-            </dl>
-            <BeltProgress progress={details.progress} />
-            <p className={styles.muted}>
-              A referência usa a idade por ano de nascimento e a data da faixa
-              registrada no portal. A IBJJF considera o registro na federação e
-              prevê exceções. Na faixa preta, também é preciso comprovar os anos
-              de atividade.
-            </p>
-            <div className={styles.actions}>
+                <dl className={styles.rankDates}>
+                  <div>
+                    <dt>Entrada na faixa atual</dt>
+                    <dd>{graduationDateLabel(details.beltStartedOn)}</dd>
+                  </div>
+                  {details.degree > 0 && (
+                    <div>
+                      <dt>Último grau</dt>
+                      <dd>{graduationDateLabel(details.degreeAwardedOn)}</dd>
+                    </div>
+                  )}
+                </dl>
+              </section>
+              <BeltProgress progress={details.progress} />
+            </div>
+            <div className={styles.reference}>
+              <p className={styles.muted}>
+                A referência usa a idade por ano de nascimento e a data da faixa
+                registrada no portal. A IBJJF considera o registro na federação
+                e prevê exceções. Na faixa preta, também é preciso comprovar os
+                anos de atividade.
+              </p>
               <a
                 className="card-action"
                 href="https://cbjj.com.br/graduation-system"
