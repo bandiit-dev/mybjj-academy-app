@@ -2,10 +2,10 @@ import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { isStudentPresent } from "./attendance";
-import { classTitle, recurringTime } from "./classes";
-import { movedSessions } from "./classSessions";
+import { assertClassAssignments, classTitle, recurringTime } from "./classes";
+import { movedSessions, sessionsInAcademyScope } from "./classSessions";
 import { confirmStudentEnrollment } from "./enrollments";
-import { assertSelectedStudent, getCurrentPrincipal } from "./lib/auth";
+import { assertSelectedStudent, getCurrentPrincipal, sessionMatchesClassScope } from "./lib/auth";
 import { studentPhotoPath } from "./lib/studentPhotos";
 import {
   academyToday,
@@ -51,14 +51,13 @@ async function schedule(
   date: string,
   sessions: Doc<"classSessions">[],
 ) {
-  const moved = (await movedSessions(ctx, date).collect()).filter(
-    (session) => sharesAcademy(student, session),
-  );
+  const moved = await sessionsInAcademyScope(ctx, await movedSessions(ctx, date).collect(), new Set(student.gymIds));
   const existingClasses = new Set(
     [...sessions, ...moved].map((session) => session.classId),
   );
   const templates = (await ctx.db.query("classes").collect()).filter(
-    (template) => sharesAcademy(student, template),
+    (template) => template.gymIds.length > 0 &&
+      template.gymIds.every(id => student.gymIds.includes(id)),
   );
   const templateById = new Map(
     templates.map((template) => [template._id, template]),
@@ -229,14 +228,14 @@ export const getOverview = query({
     const dates = Array.from({ length: 7 }, (_, index) =>
       offsetDate(monday, index),
     );
-    const sessions = (
+    const sessions = await sessionsInAcademyScope(ctx,
       await ctx.db
         .query("classSessions")
         .withIndex("by_sessionDate", (q) =>
           q.gte("sessionDate", monday).lte("sessionDate", today),
         )
-        .collect()
-    ).filter((session) => sharesAcademy(student, session));
+        .collect(), new Set(student.gymIds),
+    );
     const todaysSessions = sessions.filter(
       (session) => session.sessionDate === today,
     );
@@ -289,9 +288,7 @@ export const getSchedule = query({
   handler: async (ctx, { date }) => {
     assertPlanDate(date);
     const student = await currentStudent(ctx);
-    const sessions = (await sessionsForDate(ctx, date).collect()).filter(
-      (session) => sharesAcademy(student, session),
-    );
+    const sessions = await sessionsInAcademyScope(ctx, await sessionsForDate(ctx, date).collect(), new Set(student.gymIds));
     return schedule(ctx, student, date, sessions);
   },
 });
@@ -312,11 +309,14 @@ export const confirmClass = mutation({
     if (requestedSessionId) {
       if (classId || date !== undefined) throw unavailable();
       const session = await ctx.db.get(requestedSessionId);
+      const template = session && await ctx.db.get(session.classId);
       if (
         !session ||
+        !template ||
+        !sessionMatchesClassScope(session, template) ||
         session.sessionDate > today ||
         session.status === "Cancelled" ||
-        !sharesAcademy(student, session)
+        !session.gymIds.every(id => student.gymIds.includes(id))
       ) {
         throw unavailable();
       }
@@ -328,7 +328,8 @@ export const confirmClass = mutation({
       if (sessionDate > today) throw unavailable();
       const template = await ctx.db.get(classId);
       const time = template && recurringTime(template, sessionDate);
-      if (!template || !time || !sharesAcademy(student, template))
+      if (!template || !time || !template.gymIds.length ||
+        !template.gymIds.every(id => student.gymIds.includes(id)))
         throw unavailable();
 
       const existing = await sessionsForDate(ctx, sessionDate)
@@ -336,7 +337,7 @@ export const confirmClass = mutation({
         .collect();
       const available = existing.find(
         (session) =>
-          session.status !== "Cancelled" && sharesAcademy(student, session),
+          session.status !== "Cancelled" && sessionMatchesClassScope(session, template),
       );
       if (existing.length && !available) throw unavailable();
       if (available) {
@@ -348,6 +349,7 @@ export const confirmClass = mutation({
           throw new ConvexError(
             "A duração desta aula precisa ser atualizada pela academia.",
           );
+        await assertClassAssignments(ctx, template);
         sessionId = await ctx.db.insert("classSessions", {
           classId: template._id,
           sessionDate,

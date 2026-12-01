@@ -222,8 +222,13 @@ export async function requireSessionTeacherOrAdmin(ctx: AuthCtx, classSessionId:
   }
 
   const gymIds = new Set([...(principal.teacher?.gymIds ?? []), ...(principal.student?.gymIds ?? [])]);
-  const sessionGymIds = session.gymIds.filter(id => gymIds.has(id));
-  if (!sessionGymIds.length) {
+  const template = await ctx.db.get(session.classId);
+  const sessionGymIds = session.gymIds;
+  if (
+    !template ||
+    !sessionMatchesClassScope(session, template) ||
+    !sessionGymIds.every(id => gymIds.has(id))
+  ) {
     throw new Error("Forbidden: session belongs to another or unpaid academy");
   }
   const teacherId = principal.teacher?._id;
@@ -239,6 +244,15 @@ export async function requireSessionTeacherOrAdmin(ctx: AuthCtx, classSessionId:
     sessionGymIds,
     teachesSession
   };
+}
+
+export function sessionMatchesClassScope(
+  session: Pick<Doc<"classSessions">, "gymIds">,
+  template: Pick<Doc<"classes">, "gymIds">,
+) {
+  return session.gymIds.length > 0 &&
+    session.gymIds.every(id => template.gymIds.includes(id)) &&
+    template.gymIds.every(id => session.gymIds.includes(id));
 }
 
 // Backward-compatible alias used by existing student module.

@@ -6,7 +6,8 @@ import {
   assertSelectedStudent,
   getCurrentPrincipal,
   requireAdmin,
-  requireSessionTeacherOrAdmin
+  requireSessionTeacherOrAdmin,
+  sessionMatchesClassScope,
 } from "./lib/auth";
 import { addPlanMonths } from "./lib/studentPlans";
 import { toIsoDate } from "./lib/validators";
@@ -68,8 +69,10 @@ export const confirmEnrollment = mutation({
     const student = requireCurrentStudent(await getCurrentPrincipal(ctx));
     assertSelectedStudent(student, studentId);
     const session = await ctx.db.get(classSessionId);
+    const template = session && await ctx.db.get(session.classId);
 
-    if (!session || !session.gymIds.some(gymId => student.gymIds.includes(gymId))) {
+    if (!session || !template || !sessionMatchesClassScope(session, template) ||
+      !session.gymIds.every(gymId => student.gymIds.includes(gymId))) {
       throw new Error("Class session not found");
     }
     if (session.status === "Cancelled") {

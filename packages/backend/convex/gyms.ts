@@ -13,9 +13,13 @@ function validateDueDay(day: number) {
 }
 
 async function withTeamName(ctx: Pick<QueryCtx, "db">, gym: Doc<"gyms">) {
-  // Prefill the free-text field from an existing affiliation until it is edited.
-  const team = gym.teamName === undefined && gym.teamId ? await ctx.db.get(gym.teamId) : null;
-  return {...gym, teamName: gym.teamName ?? team?.name ?? ""};
+  const team = gym.teamId ? await ctx.db.get(gym.teamId) : null;
+  const ownedTeam = team?.ownerGymId === gym._id ? team : null;
+  return {
+    ...gym,
+    teamId: ownedTeam?._id ?? null,
+    teamName: gym.teamName ?? ownedTeam?.name ?? "",
+  };
 }
 
 export const createGym = mutation({
@@ -38,6 +42,7 @@ export const createGym = mutation({
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
+    if (args.teamId !== null) throw new Error("Forbidden: a new academy cannot claim an existing team");
     if (args.studentPaymentDueDay !== undefined) validateDueDay(args.studentPaymentDueDay);
     const now = Date.now();
 
@@ -79,6 +84,10 @@ export const updateGym = mutation({
     const gym = await ctx.db.get(gymId);
     if (!gym) {
       throw new Error("Gym not found");
+    }
+    if (patch.teamId) {
+      const team = await ctx.db.get(patch.teamId);
+      if (team?.ownerGymId !== gymId) throw new Error("Forbidden: team belongs to another academy");
     }
     if (studentPaymentDueDay != null) validateDueDay(studentPaymentDueDay);
     const effectiveDueDay =

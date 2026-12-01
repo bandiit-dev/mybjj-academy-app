@@ -1,13 +1,6 @@
 import { v } from "convex/values";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import { getAccessibleGymIds, requireAdmin } from "./lib/auth";
-
-async function teamScope(ctx: QueryCtx | MutationCtx) {
-  const {gymIds} = await getAccessibleGymIds(ctx);
-  const gyms = await Promise.all([...gymIds].map(id=>ctx.db.get(id)));
-  const linkedTeamIds = new Set(gyms.flatMap(gym=>gym?.teamId?[gym.teamId]:[]));
-  return {gymIds, linkedTeamIds};
-}
 
 export const createTeam = mutation({
   args: {
@@ -36,10 +29,10 @@ export const updateTeam = mutation({
   },
   handler: async (ctx, {teamId, ...patch}) => {
     await requireAdmin(ctx);
-    const {gymIds, linkedTeamIds} = await teamScope(ctx);
+    const {gymIds} = await getAccessibleGymIds(ctx);
     const team = await ctx.db.get(teamId);
     if (!team) throw new Error("Team not found");
-    if (!(team.ownerGymId && gymIds.has(team.ownerGymId)) && !linkedTeamIds.has(teamId)) {
+    if (!team.ownerGymId || !gymIds.has(team.ownerGymId)) {
       throw new Error("Forbidden: team belongs to another academy");
     }
     await ctx.db.patch(teamId, {...patch, updatedAt: Date.now()});
@@ -50,18 +43,18 @@ export const updateTeam = mutation({
 export const getTeamById = query({
   args: {teamId: v.id("teams")},
   handler: async (ctx, {teamId}) => {
-    const {gymIds, linkedTeamIds} = await teamScope(ctx);
+    const {gymIds} = await getAccessibleGymIds(ctx);
     const team = await ctx.db.get(teamId);
-    return team && ((team.ownerGymId && gymIds.has(team.ownerGymId)) || linkedTeamIds.has(teamId)) ? team : null;
+    return team?.ownerGymId && gymIds.has(team.ownerGymId) ? team : null;
   }
 });
 
 export const getAllTeams = query({
   args: {},
   handler: async ctx => {
-    const {gymIds, linkedTeamIds} = await teamScope(ctx);
+    const {gymIds} = await getAccessibleGymIds(ctx);
     const teams = await ctx.db.query("teams").collect();
-    return teams.filter(team=>(team.ownerGymId && gymIds.has(team.ownerGymId)) || linkedTeamIds.has(team._id));
+    return teams.filter(team => team.ownerGymId && gymIds.has(team.ownerGymId));
   }
 });
 

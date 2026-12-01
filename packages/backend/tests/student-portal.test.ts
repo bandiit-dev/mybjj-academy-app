@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getStudentAttendanceHistory } from "../convex/attendance";
-import { getStaffClasses } from "../convex/classes";
+import { createClass, getStaffClasses, updateClass } from "../convex/classes";
 import {
   changeStaffScheduleOccurrence,
   correctStaffSessionAttendance,
@@ -1118,8 +1118,10 @@ test("rescheduling preserves confirmations and gives the substitute access to th
   };
 
   assert.equal(await handler(changeStaffScheduleOccurrence)(ctx, args), "upcoming");
-  await assert.rejects(handler(changeStaffScheduleOccurrence)(ctx, args), /foi alterada/);
+  await assert.rejects(handler(changeStaffScheduleOccurrence)(ctx, args), /não está disponível/);
+  await assert.rejects(handler(changeStaffScheduleOccurrence)(substitute, args), /foi alterada/);
   assert.equal((await getOccurrence(original)).date, destination);
+  assert.equal((await getOccurrence(original)).canEdit, false);
   assert.equal((await getOccurrence(destination)).sessionId, "upcoming");
   assert.equal((await handler(getStaffClasses)(substitute, {})).classes.length, 1);
   assert.deepEqual((await handler(getSchedule)(student, { date: original })), []);
@@ -1182,6 +1184,50 @@ test("schedule changes require authorized staff and protect future recurring dat
   assert.equal(history.sessions[0].status, "Cancelled");
   await assert.rejects(handler(confirmClass)(student, { sessionId: cancelledSession }), /não está disponível/);
   await assert.rejects(handler(recordClassDate)(ctx, { classId, date }), /Já existe um registro/);
+});
+
+test("class assignments and session records stay within each of two academies", async (t) => {
+  t.mock.method(Date, "now", () => clock);
+  const { ctx, tables, friday } = fixture("teacher-login");
+  tables.teachers.push(
+    { _id: "admin-a", clerkUserId: "admin-a", gymIds: ["gym"], userType: "Admin" },
+    { _id: "admin-b", clerkUserId: "admin-b", gymIds: ["elsewhere"], userType: "Admin" },
+    { _id: "teacher-b", clerkUserId: "teacher-b", gymIds: ["elsewhere"], userType: "Normal" },
+  );
+  tables.unities.push({ _id: "unit-b", gymId: "elsewhere", name: "Unidade B" });
+  const login = (subject: string) => ({ ...ctx, auth: { getUserIdentity: async () => ({ subject }) } });
+  const adminA = login("admin-a");
+  const adminB = login("admin-b");
+  const create = handler(createClass);
+  const update = handler(updateClass);
+  const template = {
+    gymIds: ["gym"], teacherIds: ["teacher"], unityIds: ["unit"],
+    duration: "60 min", startHour: "07:00", weekDays: ["Friday"],
+    level: "Beginner", classType: "GI",
+  };
+  const classA = await create(adminA, template);
+  const classB = await create(adminB, { ...template, gymIds: ["elsewhere"], teacherIds: ["teacher-b"], unityIds: ["unit-b"] });
+  await assert.rejects(create(adminA, { ...template, unityIds: ["unit-b"] }), /unidades da academia/);
+  await assert.rejects(update(adminA, { classId: classA, teacherIds: ["teacher-b"] }), /professores da academia/);
+  await assert.rejects(update(adminA, { classId: classB, duration: "50 min" }), /Forbidden/);
+  await update(adminB, { classId: classB, duration: "50 min" });
+
+  const registered = await handler(recordClassDate)(ctx, { classId: classA, date: today });
+  await handler(saveStaffSessionLog)(ctx, { sessionId: registered, notes: "Aula da academia A" });
+  assert.equal((await handler(getStaffSessionLog)(ctx, { sessionId: registered })).notes, "Aula da academia A");
+  assert.equal(await handler(getClassSessionById)(adminB, { classSessionId: registered }), null);
+  const teacherB = login("teacher-b");
+  const registeredB = await handler(recordClassDate)(teacherB, { classId: classB, date: today });
+  await handler(saveStaffSessionLog)(teacherB, { sessionId: registeredB, notes: "Aula da academia B" });
+  assert.equal((await handler(getStaffSessionLog)(teacherB, { sessionId: registeredB })).notes, "Aula da academia B");
+  assert.equal(await handler(getClassSessionById)(adminA, { classSessionId: registeredB }), null);
+
+  tables.classSessions.push({ ...friday, classId: classB, _id: "historical-inconsistent-scope" });
+  const historicalId = "historical-inconsistent-scope";
+  assert.equal(await handler(getClassSessionById)(adminA, { classSessionId: historicalId }), null);
+  await assert.rejects(handler(getSessionRoster)(adminA, { classSessionId: historicalId }), /another or unpaid academy/);
+  await assert.rejects(handler(saveStaffSessionLog)(ctx, { sessionId: historicalId, notes: "" }), /não está disponível/);
+  await assert.rejects(handler(confirmClass)(login("student-login"), { sessionId: historicalId }), /não está disponível/);
 });
 
 test("switching siblings keeps schedules, payments and attendance scoped to the selected child", async (t) => {

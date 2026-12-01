@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createTeam, getAllTeams, getTeamById, recoverUnlinkedTeam, updateTeam } from "../convex/teams";
+import { getAllGyms, updateGym } from "../convex/gyms";
 
 const handler=(fn:unknown)=>(fn as {_handler:(ctx:any,args:any)=>Promise<any>})._handler;
 function context({admin=true}={}) {
@@ -8,7 +9,7 @@ function context({admin=true}={}) {
     billingAccounts: [{_id:"billing_1",gymId:"gym_1",status:"active",priceId:"price_test",paidThrough:Date.UTC(2199,0,1)}],
     teachers:[{_id:"owner",clerkUserId:"user_1",userType:admin?"Admin":"Normal",gymIds:["gym_1"]}],students:[],
     gyms:[{_id:"gym_1",teamId:null},{_id:"gym_2",teamId:"other_team"}],
-    teams:[{_id:"other_team",name:"Other academy"}]
+    teams:[{_id:"other_team",ownerGymId:"gym_2",name:"Other academy"}]
   };
   const db={
     get:async(id:string)=>Object.values(tables).flat().find(row=>row._id===id)??null,
@@ -34,14 +35,35 @@ test("a newly created team is visible immediately and linked to its academy",asy
   assert.deepEqual((await handler(getAllTeams)(ctx,{})).map((team:any)=>team._id),[teamId]);
 });
 
-test("multiple teams stay visible without replacing an existing academy affiliation",async()=>{
+test("owned teams stay visible and an unowned legacy team requires verified recovery",async()=>{
   const ctx=context();
   ctx.tables.teams.push({_id:"legacy_team",name:"Legacy affiliated team"});
   ctx.tables.gyms[0].teamId="legacy_team";
   const first=await handler(createTeam)(ctx,profile);
   const second=await handler(createTeam)(ctx,profile);
   assert.equal(ctx.tables.gyms[0].teamId,"legacy_team");
-  assert.deepEqual((await handler(getAllTeams)(ctx,{})).map((team:any)=>team._id),["legacy_team",first,second]);
+  assert.deepEqual((await handler(getAllTeams)(ctx,{})).map((team:any)=>team._id),[first,second]);
+  await assert.rejects(handler(updateTeam)(ctx,{teamId:"legacy_team",name:"Changed"}),/Forbidden/);
+});
+
+test("a historical affiliation cannot grant access outside the academy that owns a team",async()=>{
+  const ctx=context();
+  ctx.tables.billingAccounts.push({_id:"billing_2",gymId:"gym_2",status:"active",priceId:"price_test",paidThrough:Date.UTC(2199,0,1)});
+  ctx.tables.teachers.push({_id:"owner_2",clerkUserId:"user_2",userType:"Admin",gymIds:["gym_2"]});
+  const ownTeam=await handler(createTeam)(ctx,profile);
+  await handler(updateGym)(ctx,{gymId:"gym_1",teamId:ownTeam});
+  await assert.rejects(handler(updateGym)(ctx,{gymId:"gym_1",teamId:"other_team"}),/Forbidden/);
+  ctx.tables.gyms[0].teamId="other_team";
+  const academy = (await handler(getAllGyms)(ctx,{}))[0];
+  assert.equal(academy.teamName,"");
+  assert.equal(academy.teamId,null);
+  assert.equal(await handler(getTeamById)(ctx,{teamId:"other_team"}),null);
+  assert.deepEqual((await handler(getAllTeams)(ctx,{})).map((team:any)=>team._id),[ownTeam]);
+  await assert.rejects(handler(updateTeam)(ctx,{teamId:"other_team",name:"Changed"}),/Forbidden/);
+
+  const secondAcademy={...ctx,auth:{getUserIdentity:async()=>({subject:"user_2"})}};
+  await handler(updateTeam)(secondAcademy,{teamId:"other_team",name:"Updated by its owner"});
+  assert.equal((await handler(getTeamById)(secondAcademy,{teamId:"other_team"})).name,"Updated by its owner");
 });
 
 test("team creation and changes enforce academy access and admin permission",async()=>{

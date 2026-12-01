@@ -1,4 +1,3 @@
-import { assertAdminGymScope } from "./lib/auth";
 import { studentPhotoPath } from "./lib/studentPhotos";
 import { ConvexError, v } from "convex/values";
 
@@ -17,17 +16,16 @@ import { decodeImageBase64 } from "./lib/imageValidation";
 import {
   getAuthUserIdentity,
   getAccessibleGymIds,
-  getCurrentPrincipal,
-  requireSessionTeacherOrAdmin,
+  sessionMatchesClassScope,
   requireTeacherOrAdminPrincipal,
 } from "./lib/auth";
 import {
   assertSessionDate,
-  assertTimeRange,
   toIsoDate,
 } from "./lib/validators";
 
 import {
+  assertClassAssignments,
   classTitle,
   getClassStaff,
   recurringTime,
@@ -48,143 +46,28 @@ function includeSessionDate(sessionDate: string, fromDate: string): boolean {
   return sessionDate >= fromDate;
 }
 
-async function assertTeacherCanCreateSession(
-  principal: Awaited<ReturnType<typeof getCurrentPrincipal>>,
-  teacherIds: Id<"teachers">[]
+export async function sessionsInAcademyScope(
+  ctx: Pick<QueryCtx, "db">,
+  sessions: Doc<"classSessions">[],
+  gymIds: ReadonlySet<Id<"gyms">>,
 ) {
-  if (principal.isAdmin) {
-    return;
-  }
-
-  if (!principal.teacher) {
-    throw new Error("Forbidden: teacher or admin role required");
-  }
-
-  if (!teacherIds.includes(principal.teacher._id)) {
-    throw new Error("Forbidden: teacher must be assigned to the session");
-  }
+  const candidates = sessions.filter(session => session.gymIds.every(id => gymIds.has(id)));
+  const classes = new Map(await Promise.all(
+    [...new Set(candidates.map(session => session.classId))].map(async id => [id, await ctx.db.get(id)] as const),
+  ));
+  return candidates.filter(session => {
+    const template = classes.get(session.classId);
+    return template && sessionMatchesClassScope(session, template);
+  });
 }
-
-export const createClassSession = mutation({
-  args: {
-    classId: v.id("classes"),
-    sessionDate: v.string(),
-    startsAt: v.number(),
-    endsAt: v.number(),
-    teacherIds: v.optional(v.array(v.id("teachers"))),
-    gymIds: v.optional(v.array(v.id("gyms"))),
-    unityIds: v.optional(v.array(v.id("unities"))),
-    status: v.optional(classSessionStatusValidator),
-    notes: v.optional(v.string())
-  },
-  handler: async (ctx, args) => {
-    const principal = await requireTeacherOrAdminPrincipal(ctx);
-    assertSessionDate(args.sessionDate);
-    assertTimeRange(args.startsAt, args.endsAt);
-
-    const classTemplate = await ctx.db.get(args.classId);
-    if (!classTemplate) {
-      throw new Error("Class not found");
-    }
-
-    const teacherIds = args.teacherIds ?? classTemplate.teacherIds;
-    const gymIds = args.gymIds ?? classTemplate.gymIds;
-    const unityIds = args.unityIds ?? classTemplate.unityIds;
-
-    assertAdminGymScope(principal, classTemplate.gymIds);
-    assertAdminGymScope(principal, gymIds);
-    await assertTeacherCanCreateSession(principal, teacherIds);
-
-    const now = Date.now();
-
-    return ctx.db.insert("classSessions", {
-      classId: args.classId,
-      sessionDate: args.sessionDate,
-      startsAt: args.startsAt,
-      endsAt: args.endsAt,
-      teacherIds,
-      gymIds,
-      unityIds,
-      status: args.status ?? "Scheduled",
-      notes: args.notes,
-      createdAt: now,
-      updatedAt: now
-    });
-  }
-});
-
-export const updateClassSession = mutation({
-  args: {
-    classSessionId: v.id("classSessions"),
-    sessionDate: v.optional(v.string()),
-    startsAt: v.optional(v.number()),
-    endsAt: v.optional(v.number()),
-    teacherIds: v.optional(v.array(v.id("teachers"))),
-    gymIds: v.optional(v.array(v.id("gyms"))),
-    unityIds: v.optional(v.array(v.id("unities"))),
-    status: v.optional(classSessionStatusValidator),
-    notes: v.optional(v.string())
-  },
-  handler: async (ctx, { classSessionId, ...patch }) => {
-    const principal = await requireSessionTeacherOrAdmin(ctx, classSessionId);
-    const {session} = principal;
-    if (patch.gymIds) assertAdminGymScope(principal, patch.gymIds);
-
-    if (patch.sessionDate) {
-      assertSessionDate(patch.sessionDate);
-    }
-
-    const startsAt = patch.startsAt ?? session.startsAt;
-    const endsAt = patch.endsAt ?? session.endsAt;
-    assertTimeRange(startsAt, endsAt);
-
-    await ctx.db.patch(classSessionId, {
-      ...patch,
-      updatedAt: Date.now()
-    });
-
-    return classSessionId;
-  }
-});
-
-export const cancelClassSession = mutation({
-  args: {
-    classSessionId: v.id("classSessions"),
-    notes: v.optional(v.string())
-  },
-  handler: async (ctx, { classSessionId, notes }) => {
-    await requireSessionTeacherOrAdmin(ctx, classSessionId);
-
-    await ctx.db.patch(classSessionId, {
-      status: "Cancelled",
-      notes,
-      updatedAt: Date.now()
-    });
-
-    return classSessionId;
-  }
-});
-
-export const completeClassSession = mutation({
-  args: { classSessionId: v.id("classSessions") },
-  handler: async (ctx, { classSessionId }) => {
-    await requireSessionTeacherOrAdmin(ctx, classSessionId);
-
-    await ctx.db.patch(classSessionId, {
-      status: "Completed",
-      updatedAt: Date.now()
-    });
-
-    return classSessionId;
-  }
-});
 
 export const getClassSessionById = query({
   args: { classSessionId: v.id("classSessions") },
   handler: async (ctx, { classSessionId }) => {
     const {gymIds} = await getAccessibleGymIds(ctx);
     const session = await ctx.db.get(classSessionId);
-    return session?.gymIds.some(id => gymIds.has(id)) ? session : null;
+    if (!session) return null;
+    return (await sessionsInAcademyScope(ctx, [session], gymIds))[0] ?? null;
   }
 });
 
@@ -201,8 +84,8 @@ export const getUpcomingClassSessions = query({
       .withIndex("by_status", (q) => q.eq("status", "Scheduled"))
       .collect();
 
-    return scheduled
-      .filter((session) => includeSessionDate(session.sessionDate, today) && session.gymIds.some((gymId) => gymIds.has(gymId)))
+    return (await sessionsInAcademyScope(ctx, scheduled
+      .filter(session => includeSessionDate(session.sessionDate, today)), gymIds))
       .sort((a, b) => (a.sessionDate === b.sessionDate ? a.startsAt - b.startsAt : a.sessionDate.localeCompare(b.sessionDate)))
       .slice(0, limit ?? 50);
   }
@@ -222,14 +105,14 @@ export const getSessionsByDate = query({
         .query("classSessions")
         .withIndex("by_sessionDate_status", (q) => q.eq("sessionDate", sessionDate).eq("status", status))
         .collect();
-      return sessions.filter((session) => session.gymIds.some((gymId) => gymIds.has(gymId)));
+      return sessionsInAcademyScope(ctx, sessions, gymIds);
     }
 
     const sessions = await ctx.db
       .query("classSessions")
       .withIndex("by_sessionDate", (q) => q.eq("sessionDate", sessionDate))
       .collect();
-    return sessions.filter((session) => session.gymIds.some((gymId) => gymIds.has(gymId)));
+    return sessionsInAcademyScope(ctx, sessions, gymIds);
   }
 });
 
@@ -255,11 +138,11 @@ export const getTeacherUpcomingSessions = query({
       .withIndex("by_status", (q) => q.eq("status", "Scheduled"))
       .collect();
 
-    return scheduled
+    return (await sessionsInAcademyScope(ctx, scheduled
       .filter(
         (session) => session.teacherIds.includes(targetTeacherId) &&
-          session.gymIds.some(id => gymIds.has(id)) && includeSessionDate(session.sessionDate, today)
-      )
+          includeSessionDate(session.sessionDate, today)
+      ), gymIds))
       .sort((a, b) => (a.sessionDate === b.sessionDate ? a.startsAt - b.startsAt : a.sessionDate.localeCompare(b.sessionDate)))
       .slice(0, limit ?? 50);
   }
@@ -273,14 +156,15 @@ export const getClassSessionDetail = query({
     const { principal, gymIds } = await getAccessibleGymIds(ctx);
     const session = await ctx.db.get(classSessionId);
     if (!session) return null;
-    const sessionGyms = new Set(session.gymIds.filter(id => gymIds.has(id)));
-    if (!sessionGyms.size) throw new Error("Forbidden: academy access required");
+    const template = await ctx.db.get(session.classId);
+    if (!template || !sessionMatchesClassScope(session, template) ||
+      !session.gymIds.every(id => gymIds.has(id))) throw new Error("Forbidden: academy access required");
+    const sessionGyms = new Set(session.gymIds);
 
     const canManageRoster = Boolean(principal.isAdmin ||
       (principal.teacher && session.teacherIds.includes(principal.teacher._id)));
     const studentId = principal.student?._id;
-    const [template, teachers, gyms, units, enrollments, attendance] = await Promise.all([
-      ctx.db.get(session.classId),
+    const [teachers, gyms, units, enrollments, attendance] = await Promise.all([
       Promise.all(session.teacherIds.map(id => ctx.db.get(id))),
       Promise.all([...sessionGyms].map(id => ctx.db.get(id))),
       Promise.all(session.unityIds.map(id => ctx.db.get(id))),
@@ -295,7 +179,6 @@ export const getClassSessionDetail = query({
           ? ctx.db.query("attendance").withIndex("by_classSessionId_studentId", q => q.eq("classSessionId", classSessionId).eq("studentId", studentId)).collect()
           : [],
     ]);
-    const scopedTemplate = template?.gymIds.some(id => sessionGyms.has(id)) ? template : null;
     const attendanceByStudent = new Map(attendance.map(row => [row.studentId, row.status]));
     const enrolledStudents = canManageRoster
       ? (await Promise.all(enrollments.map(async enrollment => {
@@ -317,10 +200,10 @@ export const getClassSessionDetail = query({
         endsAt: session.endsAt,
         status: session.status,
       },
-      classTemplate: scopedTemplate && {
-        classType: scopedTemplate.classType,
-        level: scopedTemplate.level,
-        duration: scopedTemplate.duration,
+      classTemplate: {
+        classType: template.classType,
+        level: template.level,
+        duration: template.duration,
       },
       teachers: teachers.flatMap(teacher =>
         teacher?.gymIds.some(id => sessionGyms.has(id)) ? [{ name: teacher.name }] : []
@@ -372,11 +255,14 @@ async function scheduleOccurrence(ctx: Pick<QueryCtx, "db" | "auth">, classId: I
   ]);
   const matches = [...actual, ...moved.filter(row => row.sessionDate !== date)];
   const assigned = staff.isAdmin || template.teacherIds.some(id => id === staff.teacher?._id);
-  const visible = matches.filter(row => staffCanManageSession(staff, row));
+  const visible = matches.filter(row =>
+    sessionMatchesClassScope(row, template) && staffCanManageSession(staff, row),
+  );
   if (!assigned && !visible.length) return null;
   if (matches.length > 1) return { kind: "ambiguous" as const };
 
   const session = matches[0];
+  if (session && !sessionMatchesClassScope(session, template)) return null;
   const gymIds = session?.gymIds ?? template.gymIds;
   if (!gymIds.length || !gymIds.every(id => staff.gymIds.has(id))) return null;
   const time = session ?? recurringTime(template, date);
@@ -388,6 +274,7 @@ async function scheduleOccurrence(ctx: Pick<QueryCtx, "db" | "auth">, classId: I
     gymIds,
     startsAt: time.startsAt,
     endsAt: time.endsAt,
+    canManage: !session || visible.length === 1,
   };
 }
 
@@ -410,7 +297,7 @@ export const getStaffScheduleOccurrence = query({
       startsAt,
       endsAt,
       status: session?.status ?? "Scheduled",
-      canEdit: (session?.status ?? "Scheduled") === "Scheduled" && startsAt > Date.now(),
+      canEdit: result.canManage && (session?.status ?? "Scheduled") === "Scheduled" && startsAt > Date.now(),
       teacherNames: teachers
         .filter(teacher => (session?.teacherIds ?? template.teacherIds).includes(teacher._id))
         .map(teacher => teacher.name),
@@ -438,7 +325,7 @@ export const changeStaffScheduleOccurrence = mutation({
   },
   handler: async (ctx, { classId, date, sessionId, revision, change }) => {
     const occurrence = await scheduleOccurrence(ctx, classId, date);
-    if (!occurrence || occurrence.kind !== "occurrence") {
+    if (!occurrence || occurrence.kind !== "occurrence" || !occurrence.canManage) {
       throw new ConvexError("Esta ocorrência não está disponível para alteração.");
     }
     const { template, session, gymIds, startsAt, endsAt } = occurrence;
@@ -506,6 +393,7 @@ export const changeStaffScheduleOccurrence = mutation({
       await ctx.db.patch(session._id, values);
       return session._id;
     }
+    await assertClassAssignments(ctx, { ...template, teacherIds: values.teacherIds });
     return ctx.db.insert("classSessions", {
       ...values,
       classId,
@@ -525,7 +413,11 @@ export const getStaffClassHistory = query({
 
     const scopedSessions = (await staffClassSessions(ctx, classId).collect())
       .filter(session => staffHasClassScope(staff, session));
-    const accessibleSessions = scopedSessions.filter(session => staffCanManageSession(staff, session));
+    const accessibleSessions = scopedSessions.filter(session =>
+      sessionMatchesClassScope(session, template) &&
+      session.gymIds.every(id => staff.gymIds.has(id)) &&
+      staffCanManageSession(staff, session),
+    );
     const assigned = template.teacherIds.some(
       (id) => id === staff.teacher?._id,
     );
@@ -647,7 +539,8 @@ async function staffHistorySession(
   if (
     !session ||
     !template ||
-    !staffHasClassScope(staff, template) ||
+    !sessionMatchesClassScope(session, template) ||
+    !session.gymIds.every(id => staff.gymIds.has(id)) ||
     !staffCanManageSession(staff, session) ||
     session.status === "Cancelled" ||
     session.sessionDate > academyToday() ||
@@ -832,6 +725,8 @@ export const recordClassDate = mutation({
         (session) =>
           session.status !== "Cancelled" &&
           session.startsAt <= Date.now() &&
+          sessionMatchesClassScope(session, template) &&
+          session.gymIds.every(id => staff.gymIds.has(id)) &&
           staffCanManageSession(staff, session),
       );
       if (available.length === 1 && sessions.length === 1)
@@ -859,6 +754,7 @@ export const recordClassDate = mutation({
     const now = Date.now();
     if (time.startsAt > now)
       throw new ConvexError("Selecione uma aula que já começou.");
+    await assertClassAssignments(ctx, template);
     const sessionId = await ctx.db.insert("classSessions", {
       classId,
       sessionDate: date,

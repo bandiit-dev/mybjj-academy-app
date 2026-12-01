@@ -1,6 +1,6 @@
 import { assertAdminGymScope } from "./lib/auth";
 import type { Doc } from "./_generated/dataModel";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { getAccessibleGymIds, requireAdmin } from "./lib/auth";
@@ -60,6 +60,22 @@ const weekDayValidator = v.union(
   v.literal("Saturday")
 );
 
+export async function assertClassAssignments(
+  ctx: Pick<QueryCtx, "db">,
+  { gymIds, teacherIds, unityIds }: Pick<Doc<"classes">, "gymIds" | "teacherIds" | "unityIds">,
+) {
+  const [teachers, units] = await Promise.all([
+    Promise.all(teacherIds.map(id => ctx.db.get(id))),
+    Promise.all(unityIds.map(id => ctx.db.get(id))),
+  ]);
+  if (teachers.some(teacher => !teacher?.gymIds.some(id => gymIds.includes(id)))) {
+    throw new ConvexError("Selecione professores da academia da aula.");
+  }
+  if (units.some(unit => !unit?.gymId || !gymIds.includes(unit.gymId))) {
+    throw new ConvexError("Selecione unidades da academia da aula.");
+  }
+}
+
 export const createClass = mutation({
   args: {
     teacherIds: v.array(v.id("teachers")),
@@ -74,6 +90,7 @@ export const createClass = mutation({
   handler: async (ctx, args) => {
     const principal = await requireAdmin(ctx);
     assertAdminGymScope(principal, args.gymIds);
+    await assertClassAssignments(ctx, args);
     assertWeekDays(args.weekDays);
     const now = Date.now();
 
@@ -105,16 +122,14 @@ export const updateClass = mutation({
       throw new Error("Class not found");
     }
 
-    const adminGymIds = new Set([...(principal.teacher?.gymIds ?? []), ...(principal.student?.gymIds ?? [])]);
-    if (!classDoc.gymIds.some((gymId) => adminGymIds.has(gymId))) {
-      throw new Error("Forbidden: class belongs to another academy");
-    }
+    assertAdminGymScope(principal, classDoc.gymIds);
 
     if (patch.weekDays) {
       assertWeekDays(patch.weekDays);
     }
 
     if (patch.gymIds) assertAdminGymScope(principal, patch.gymIds);
+    await assertClassAssignments(ctx, { ...classDoc, ...patch });
     await ctx.db.patch(classId, {
       ...patch,
       updatedAt: Date.now()
