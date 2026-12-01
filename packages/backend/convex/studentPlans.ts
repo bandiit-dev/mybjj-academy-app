@@ -1,5 +1,5 @@
 import { paginationOptsValidator, type PaginationOptions } from "convex/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
@@ -199,14 +199,35 @@ export const setPlanActive = mutation({
   }
 });
 
+export const listPaymentEvents = query({
+  args: { studentId: v.id("students"), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { studentId, paginationOpts }) => {
+    const { principal } = await requireStudentPlanAdmin(ctx, studentId);
+    const gymId = principal.teacher?.gymIds[0] ?? principal.student?.gymIds[0];
+    if (!gymId) throw new Error("Academia não encontrada.");
+    return ctx.db.query("studentPaymentEvents")
+      .withIndex("by_gym_student", q => q.eq("gymId", gymId).eq("studentId", studentId))
+      .order("desc")
+      .paginate({ ...paginationOpts, numItems: Math.min(25, paginationOpts.numItems) });
+  },
+});
+
+function paymentSnapshot(payment: Pick<Doc<"studentPayments">, "paid" | "paidOn" | "amountCents" | "notes">) {
+  const { paid, paidOn, amountCents, notes } = payment;
+  return { paid, paidOn, amountCents, notes };
+}
+
 export const setPayment = mutation({
   args: {
     studentId: v.id("students"), planType: planTypeValidator,
     periodStart: v.string(), periodEnd: v.string(), paid: v.boolean(),
-    paidOn: v.optional(v.string()), notes: v.optional(v.string()), amountCents: v.optional(v.number())
+    paidOn: v.optional(v.string()), notes: v.optional(v.string()), amountCents: v.optional(v.number()),
+    reason: v.optional(v.string()), expectedUpdatedAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const {student, principal} = await requireStudentPlanAdmin(ctx, args.studentId);
+    const gymId = principal.teacher?.gymIds[0] ?? principal.student?.gymIds[0];
+    if (!gymId) throw new Error("Academia não encontrada.");
     assertPlanDate(args.periodStart); assertPlanDate(args.periodEnd);
     assertPaymentAmount(args.amountCents);
     const existing = await ctx.db.query("studentPayments").withIndex("by_period", q => q
@@ -217,27 +238,47 @@ export const setPayment = mutation({
     if (!existing && !belongsToPlan) {
       throw new Error("O plano foi alterado. Atualize a página antes de registrar o pagamento.");
     }
-    const paidOn = args.paid ? (args.paidOn || academyToday()) : undefined;
+    const paidOn = args.paid ? (args.paidOn || existing?.paidOn || academyToday()) : undefined;
     if (paidOn) {
       assertPlanDate(paidOn);
       if (paidOn > academyToday()) throw new Error("A data do pagamento não pode estar no futuro.");
     }
     const notes = (args.notes ?? "").trim();
     if (notes.length > 2000) throw new Error("A observação deve ter até 2000 caracteres.");
-    const now = Date.now();
     let amountCents = args.paid ? args.amountCents ?? existing?.amountCents : undefined;
     if (args.paid && amountCents === undefined && !existing?.paid && belongsToPlan) {
-      const gymId = principal.teacher?.gymIds[0] ?? principal.student?.gymIds[0];
       const unit = await loadStudentBillingUnit(ctx, student, gymId);
       amountCents = studentPlanAmount(plan, unit?.studentPlanPrices);
     }
-    const record = {
-      studentId: args.studentId, planType: args.planType, periodStart: args.periodStart, periodEnd: args.periodEnd,
-      paid: args.paid, paidOn, amountCents, notes, recordedBy: principal.identity.subject, updatedAt: now
-    };
-    // Payment records never change activation; the academy manager controls it.
-    if (existing) { await ctx.db.patch(existing._id, record); return existing._id; }
-    return ctx.db.insert("studentPayments", {...record, createdAt: now});
+    const before = existing ? paymentSnapshot(existing) : null;
+    const after = paymentSnapshot({ paid: args.paid, paidOn, amountCents, notes });
+    if (existing && before && before.paid === after.paid && before.paidOn === after.paidOn &&
+        before.amountCents === after.amountCents && before.notes === after.notes) {
+      return existing._id;
+    }
+    if (args.expectedUpdatedAt !== undefined && args.expectedUpdatedAt !== (existing?.updatedAt ?? 0)) {
+      throw new ConvexError("O pagamento mudou desde que você abriu a página. Confira o registro antes de tentar novamente.");
+    }
+
+    const kind = existing?.paid ? (args.paid ? "corrected" : "reversed")
+      : args.paid ? "recorded" : "corrected";
+    const reason = args.reason?.trim() || (kind === "recorded" ? "Baixa manual" : "");
+    if (!reason) throw new ConvexError("Informe o motivo da alteração.");
+    if (reason.length > 500) throw new ConvexError("O motivo deve ter até 500 caracteres.");
+
+    const now = Math.max(Date.now(), (existing?.updatedAt ?? 0) + 1);
+    const period = { studentId: args.studentId, planType: args.planType, periodStart: args.periodStart, periodEnd: args.periodEnd };
+    const record = { ...period, ...after, recordedBy: principal.identity.subject, updatedAt: now };
+    const paymentId = existing
+      ? existing._id
+      : await ctx.db.insert("studentPayments", { ...record, createdAt: now });
+    if (existing) await ctx.db.patch(paymentId, record);
+    await ctx.db.insert("studentPaymentEvents", {
+      gymId, ...period, paymentId, kind, before, after, reason, recordedAt: now,
+      actorId: principal.identity.subject,
+      actorName: principal.teacher?.name ?? principal.student?.name,
+    });
+    return paymentId;
   }
 });
 

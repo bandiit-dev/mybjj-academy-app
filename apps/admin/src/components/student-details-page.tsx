@@ -15,6 +15,8 @@ import {
 import { AdminShell } from "@/components/dashboard";
 import { PortalImage } from "@/components/portal-image";
 import { StudentGraduation } from "@/components/student-graduation";
+import { StudentPaymentAudit } from "@/components/student-payment-audit";
+import { ConvexError } from "convex/values";
 import { useAcademyDay } from "@/hooks/use-academy-day";
 import { brlInputValue, readBrlCents } from "@/utils/currency";
 
@@ -52,6 +54,7 @@ function PaymentRow({
   const [paidOn, setPaidOn] = useState(period.paidOn || today);
   const [amount, setAmount] = useState(brlInputValue(period.amountCents));
   const [notes, setNotes] = useState(period.notes);
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const overdue = active && period.dueDate !== null && today > period.dueDate;
@@ -68,12 +71,17 @@ function PaymentRow({
         paidOn: paid ? paidOn : undefined,
         amountCents: paid ? readBrlCents(amount) : undefined,
         notes,
+        reason: reason.trim() || undefined,
+        expectedUpdatedAt: period.updatedAt,
       });
+      setReason("");
     } catch (cause) {
       setError(
-        cause instanceof Error
-          ? cause.message
-          : "Não foi possível registrar o pagamento.",
+        cause instanceof ConvexError && typeof cause.data === "string"
+          ? cause.data
+          : cause instanceof Error
+            ? cause.message
+            : "Não foi possível registrar o pagamento.",
       );
     } finally {
       setBusy(false);
@@ -143,11 +151,26 @@ function PaymentRow({
         </label>
       </td>
       <td>
+        {period.paid && (
+          <label className="management-field payment-reason">
+            <span className="sr-only">
+              Motivo da alteração do período iniciado em{" "}
+              {dateLabel(period.periodStart)}
+            </span>
+            <input
+              value={reason}
+              maxLength={500}
+              placeholder="Motivo da correção ou do estorno"
+              disabled={busy}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </label>
+        )}
         <div className="payment-actions">
           <button
             className="button primary"
             type="button"
-            disabled={busy || !paidOn}
+            disabled={busy || !paidOn || (period.paid && !reason.trim())}
             onClick={() => record(true)}
           >
             {busy
@@ -160,10 +183,10 @@ function PaymentRow({
             <button
               className="button secondary"
               type="button"
-              disabled={busy}
+              disabled={busy || !reason.trim()}
               onClick={() => record(false)}
             >
-              Marcar pendente
+              Estornar baixa
             </button>
           )}
         </div>
@@ -559,6 +582,7 @@ export function StudentDetailsPage({
             <StudentGraduation key={studentId} studentId={studentId} />
             <StudentAttendance key={studentId} studentId={studentId} />
             <StudentBilling studentId={studentId} />
+            <StudentPaymentAudit studentId={studentId} />
           </>
         )}
       </main>

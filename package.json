@@ -10,7 +10,8 @@
     "dev:mobile": "pnpm --filter @mybjj/mobile dev",
     "dev:admin": "pnpm --filter @mybjj/admin dev",
     "dev:landing": "pnpm --filter @mybjj/landing dev",
-    "dev:backend": "pnpm --filter @mybjj/backend dev"
+    "dev:backend": "pnpm --filter @mybjj/backend dev",
+    "audit:inventory": "node scripts/dependency-audit.mjs"
   },
   "devDependencies": {
     "turbo": "^2.1.3",

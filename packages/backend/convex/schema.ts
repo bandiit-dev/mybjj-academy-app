@@ -4,6 +4,13 @@ import { planTypeValidator, studentPlanValidator, unitPlanPricesValidator } from
 import { v } from "convex/values";
 import { privacyRequestKind, privacyRequestStatus, privacyRequestOutcome, retentionCategory, retentionDisposition, retentionRuleStatus } from "./lib/privacy";
 
+const paymentSnapshotValidator = v.object({
+  paid: v.boolean(),
+  paidOn: v.optional(v.string()),
+  amountCents: v.optional(v.number()),
+  notes: v.string(),
+});
+
 const userTypeValidator = v.union(v.literal("Normal"), v.literal("Admin"));
 
 const classTypeValidator = v.union(v.literal("GI"), v.literal("NOGI"));
@@ -245,6 +252,22 @@ export default defineSchema({
   }).index("by_studentId", ["studentId"])
     .index("by_studentId_paidOn", ["studentId", "paidOn"])
     .index("by_period", ["studentId", "planType", "periodStart", "periodEnd"]),
+
+  studentPaymentEvents: defineTable({
+    gymId: v.id("gyms"),
+    studentId: v.id("students"),
+    paymentId: v.id("studentPayments"),
+    planType: planTypeValidator,
+    periodStart: v.string(),
+    periodEnd: v.string(),
+    kind: v.union(v.literal("recorded"), v.literal("corrected"), v.literal("reversed")),
+    before: v.union(v.null(), paymentSnapshotValidator),
+    after: paymentSnapshotValidator,
+    reason: v.string(),
+    actorId: v.string(),
+    actorName: v.optional(v.string()),
+    recordedAt: v.number(),
+  }).index("by_gym_student", ["gymId", "studentId"]),
 
   monthlyPaymentReminders: defineTable({
     studentId: v.id("students"),
