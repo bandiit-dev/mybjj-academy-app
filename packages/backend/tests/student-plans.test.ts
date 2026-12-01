@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getAcademyPaymentOverview, getStudentBilling, initializeExistingPlans, setPayment, setPlanActive } from "../convex/studentPlans";
+import { getAcademyPaymentOverview, getStudentBilling, listPaymentEvents, initializeExistingPlans, setPayment, setPlanActive } from "../convex/studentPlans";
 import { getAllStudents, updateStudent } from "../convex/students";
 import { updateGym } from "../convex/gyms";
 import { setStudentPlanPrices } from "../convex/unities";
@@ -18,7 +18,7 @@ function context({admin = true, authenticated = true, otherAcademy = false} = {}
     gyms: [{_id:"gym_1"}, {_id:"gym_2"}],
     teachers: admin ? [{_id:"teacher_1",clerkUserId:"owner",userType:"Admin",gymIds:["gym_1"]}] : [],
     students: [{_id:"student_1",clerkUserId:"student_user",gymIds:[otherAcademy?"gym_2":"gym_1"],unityIds:[],plan:{...monthly},userType:"Normal"}],
-    academyStudentLinkState: [{ completedAt: 1 }], academyStudentLinks: [], academySelections: [], unities: [], studentPayments: [], monthlyPaymentReminders: []
+    academyStudentLinkState: [{ completedAt: 1 }], academyStudentLinks: [], academySelections: [], unities: [], studentPayments: [], studentPaymentEvents: [], monthlyPaymentReminders: []
   };
   const db = {
     get: async (id: string) => Object.values(tables).flat().find(row=>row._id===id)??null,
@@ -35,6 +35,7 @@ function context({admin = true, authenticated = true, otherAcademy = false} = {}
           };
           apply(index);return chain;
         },
+        order(direction: string) { if (direction === "desc") rows = [...rows].reverse(); return chain; },
         collect: async ()=>rows,
         take: async (count: number) => rows.slice(0, count),
         first: async () => rows[0] ?? null,
@@ -83,13 +84,70 @@ test("payment corrections update one record and never change activation",async()
   assert.equal(ctx.tables.studentPayments[0].paid,true);
   assert.equal(ctx.tables.studentPayments[0].recordedBy,"owner");
   assert.equal(ctx.tables.students[0].plan.isActive,false);
-  assert.equal(await handler(setPayment)(ctx,{...payment,paid:false}),id);
+  assert.equal(await handler(setPayment)(ctx,{...payment,paid:false,reason:"Baixa incorreta"}),id);
   assert.equal(ctx.tables.studentPayments.length,1);
   assert.equal(ctx.tables.studentPayments[0].paid,false);
   assert.equal(ctx.tables.studentPayments[0].paidOn,undefined);
   await handler(setPlanActive)(ctx,{studentId:"student_1",isActive:true});
   assert.equal(ctx.tables.students[0].plan.isActive,true);
   assert.equal(ctx.tables.studentPayments[0].paid,false);
+});
+
+test("payment audit preserves legacy before-values, records reasons and scopes pages to the academy", async () => {
+  const ctx = context();
+  const save = handler(setPayment);
+  ctx.tables.teachers[0].name = "Admin da academia";
+  const args = { studentId: "student_1", paginationOpts: { cursor: null, numItems: 1 } };
+  const list = handler(listPaymentEvents);
+  const initial = { ...payment, amountCents: 12000, expectedUpdatedAt: 0 };
+
+  const paymentId = await save(ctx, initial);
+  const firstRevision = ctx.tables.studentPayments[0].updatedAt;
+  assert.equal(await save(ctx, initial), paymentId);
+  assert.equal(ctx.tables.studentPaymentEvents.length, 1);
+
+  const correction = { ...initial, amountCents: 14000, expectedUpdatedAt: firstRevision };
+  await assert.rejects(save(ctx, correction), /motivo/);
+  await assert.rejects(save(ctx, { ...correction, reason: "x".repeat(501) }), /500 caracteres/);
+  await save(ctx, { ...correction, reason: "Valor conciliado" });
+  const correctedRevision = ctx.tables.studentPayments[0].updatedAt;
+  await assert.rejects(save(ctx, { ...initial, reason: "Revisão vencida" }), /mudou/);
+
+  const reversal = { ...correction, paid: false, expectedUpdatedAt: correctedRevision, reason: "Lançamento duplicado" };
+  await save(ctx, reversal);
+  await save(ctx, reversal);
+  const audit = ctx.tables.studentPaymentEvents;
+  assert.deepEqual(audit.map(event => [event.kind, event.before?.amountCents, event.after.amountCents]), [
+    ["recorded", undefined, 12000],
+    ["corrected", 12000, 14000],
+    ["reversed", 14000, undefined],
+  ]);
+  assert.equal(audit[0].before, null);
+  assert.equal(audit[0].reason, "Baixa manual");
+  assert.equal(audit[1].before.paidOn, payment.paidOn);
+  assert.equal(audit[2].reason, "Lançamento duplicado");
+  assert.equal(audit[2].actorName, "Admin da academia");
+  assert.ok(audit.every(event => event.actorId === "owner" && event.paymentId === paymentId));
+  assert.ok(audit[2].recordedAt > audit[1].recordedAt);
+
+  const firstPage = await list(ctx, args);
+  assert.equal(firstPage.page[0].kind, "reversed");
+  const secondPage = await list(ctx, { ...args, paginationOpts: { ...args.paginationOpts, cursor: firstPage.continueCursor } });
+  assert.equal(secondPage.page[0].kind, "corrected");
+
+  const outside = context({ otherAcademy: true });
+  await assert.rejects(list(outside, args), /another academy/);
+  await assert.rejects(list(context({ admin: false }), args), /admin role required/);
+  await assert.rejects(list(context({ authenticated: false }), args), /Unauthorized/);
+
+  ctx.tables.studentPayments.push({
+    ...payment, ...periodAt(monthly, 1), _id: "legacy", amountCents: 3700, updatedAt: 4,
+  });
+  await save(ctx, {
+    ...payment, ...periodAt(monthly, 1), amountCents: 5700, reason: "Corrigir registro anterior à auditoria",
+  });
+  assert.equal(audit.at(-1).before.amountCents, 3700);
+  assert.equal(audit.at(-1).paymentId, "legacy");
 });
 
 test("unpaid past periods leave a manually active plan active",async()=>{
@@ -220,7 +278,7 @@ test("plan changes preserve old payments and allow correcting recorded historica
   const billing=await handler(getStudentBilling)(ctx,{studentId:"student_1"});
   assert.equal(billing.student.plan.type,"Anual");
   assert.ok(billing.periods.some((row:any)=>row.planType==="Mensal"&&row.paid));
-  await handler(setPayment)(ctx,{...payment,paid:false});
+  await handler(setPayment)(ctx,{...payment,paid:false,reason:"Baixa incorreta"});
   assert.equal(ctx.tables.studentPayments[0].paid,false);
   await assert.rejects(handler(setPayment)(ctx,{...payment,...periodAt(monthly,1)}),/plano foi alterado/);
 });
@@ -345,7 +403,7 @@ test("monthly receipts follow the actual payment date and preserve the original 
   const latePayment = { ...payment, ...periodAt(monthly, 1), paidOn: "2024-03-01" };
   await save(ctx, latePayment);
   student.plan.amountCents = 15000;
-  await save(ctx, { ...latePayment, notes: "Nota atualizada" });
+  await save(ctx, { ...latePayment, notes: "Nota atualizada", reason: "Complemento do comprovante" });
   ctx.tables.studentPayments.push({
     studentId: "student_1",
     ...periodAt(monthly, 3),
@@ -361,7 +419,7 @@ test("monthly receipts follow the actual payment date and preserve the original 
   assert.deepEqual(row.received, { amountCents: 12000, knownAmounts: 1, missingAmounts: 1 });
   student.plan.isActive = false;
   assert.deepEqual((await overview()).received, row.received);
-  await save(ctx, { ...latePayment, paid: false });
+  await save(ctx, { ...latePayment, paid: false, reason: "Baixa incorreta" });
   assert.deepEqual((await overview()).received, { amountCents: 0, knownAmounts: 0, missingAmounts: 1 });
 });
 
@@ -417,7 +475,7 @@ test("billing uses the unit rate for each plan unless the student has an individ
   assert.equal((await firstPeriod()).amountCents, 10000);
   assert.equal((await overview()).received.amountCents, 10000);
 
-  await handler(setPayment)(ctx, { ...payment, paid: false });
+  await handler(setPayment)(ctx, { ...payment, paid: false, reason: "Baixa incorreta" });
   assert.equal((await overview()).amountCents, 13000);
   assert.equal((await firstPeriod()).amountCents, 13000);
 });

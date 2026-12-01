@@ -2420,6 +2420,15 @@ ul.dashboard-belt-list {
   color: var(--muted);
   white-space: nowrap;
 }
+.payment-reason {
+  margin-bottom: 8px;
+}
+.payment-audit-table td {
+  overflow-wrap: anywhere;
+}
+.payment-audit-table td small {
+  white-space: normal;
+}
 .payment-actions {
   display: flex;
   flex-wrap: wrap;

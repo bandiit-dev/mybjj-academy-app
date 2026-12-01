@@ -366,3 +366,19 @@ diária elimina o arquivo e a referência. Professores autorizados e admins
 podem remover a foto em **Detalhes da aula**. A tabela `classPhotoRemovalEvents`
 registra a sessão, o motivo, a data e o autor quando houver ação manual.
 A remoção preserva as observações e a frequência da aula.
+
+Na ficha do aluno, **Alterações nos pagamentos** mostra a trilha da academia
+selecionada para administradores. O Convex grava a baixa, a correção ou o
+estorno junto com a atualização do pagamento. Cada evento conserva o autor,
+a data, o motivo e os valores anteriores e posteriores. Correções e estornos
+exigem motivo no portal. A trilha começa com as mudanças feitas após a
+publicação, e os pagamentos anteriores continuam disponíveis na ficha.
+
+O GitHub Actions executa **Inventário de dependências** diariamente e quando
+uma alteração afeta o lockfile, os manifests ou o fluxo de auditoria. A
+execução também pode ser iniciada manualmente. Cada execução gera o artefato
+`dependencias-de-producao` em CSV e JSON, com severidade, identificador,
+pacote, versões encontradas e corrigidas, workspaces e referências. Os avisos
+críticos e altos recebem uma anotação no job. Falhas de consulta ou de geração
+do inventário falham o job. Para gerar os mesmos arquivos localmente, rode
+`pnpm audit:inventory` e abra `build/dependency-audit/`.
