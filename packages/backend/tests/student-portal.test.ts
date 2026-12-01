@@ -21,9 +21,10 @@ import {
   saveStaffSessionLog,
   saveStaffSessionPhoto,
 } from "../convex/classSessions";
-import { cancelEnrollment, getMyEnrollmentForSession, getSessionRoster } from "../convex/enrollments";
+import { cancelEnrollment, getMyEnrollmentForSession, getMyUpcomingEnrollments, getSessionRoster } from "../convex/enrollments";
 import { getOnboardingStatus, selectAcademy } from "../convex/onboarding";
 import { getAllStudents, getStudentById } from "../convex/students";
+import { getAllTeachers, getTeacherById } from "../convex/teachers";
 import {
   confirmClass,
   getOverview,
@@ -34,6 +35,50 @@ const handler = (fn: unknown) =>
   (fn as { _handler: (ctx: unknown, args: unknown) => Promise<any> })._handler;
 const today = "2026-11-20";
 const clock = Date.parse(`${today}T15:00:00Z`);
+
+test("the teacher directory reserves contacts for admins and the corresponding teacher", async () => {
+  const { ctx, tables } = fixture();
+  Object.assign(tables.teachers[0], { email: "teacher@example.com", phone: "123" });
+  tables.teachers.push(
+    { _id: "admin", clerkUserId: "admin-login", gymIds: ["gym"], userType: "Admin" },
+    { _id: "outside", clerkUserId: "outside-login", gymIds: ["elsewhere"], userType: "Normal" },
+  );
+  const login = (subject: string) => ({ ...ctx, auth: { getUserIdentity: async () => ({ subject }) } });
+  const directory = (viewer: typeof ctx) => handler(getAllTeachers)(viewer, {});
+  const details = (viewer: typeof ctx, teacherId: string) => handler(getTeacherById)(viewer, { teacherId });
+  const studentView = await directory(ctx);
+  assert.equal(studentView[0].name, "Carlos Silva");
+  for (const field of ["email", "phone", "clerkUserId", "gymIds", "unityIds"]) {
+    assert.equal(field in studentView[0], false);
+  }
+  assert.equal(studentView.some((teacher: { _id: string }) => teacher._id === "outside"), false);
+  assert.equal(await details(ctx, "teacher"), null);
+  for (const viewer of [login("teacher-login"), login("admin-login")]) {
+    assert.equal((await directory(viewer))[0].email, "teacher@example.com");
+    const profile = await details(viewer, "teacher");
+    assert.equal(profile.phone, "123");
+    assert.equal("clerkUserId" in profile, false);
+    assert.equal(await details(viewer, "outside"), null);
+  }
+});
+
+test("student schedule and enrollment responses exclude internal session notes", async () => {
+  const { ctx, tables, friday } = fixture();
+  const sessionDate = new Date().toISOString().slice(0, 10);
+  tables.classSessions.push({ ...friday, _id: "summary", sessionDate, notes: "Observação interna" });
+  tables.classSessionLogs.push({ sessionId: "summary", ledByTeacherId: "teacher", notes: "Observação da equipe" });
+  tables.enrollments.push({
+    _id: "enroll-summary", classSessionId: "summary", studentId: "student", status: "Confirmed",
+  });
+  const session = await handler(getClassSessionById)(ctx, { classSessionId: "summary" });
+  const enrollments = await handler(getMyUpcomingEnrollments)(ctx, {});
+  assert.equal(session._id, "summary");
+  assert.deepEqual(enrollments[0].session, session);
+  assert.equal("notes" in session, false);
+  const teacher = { ...ctx, auth: { getUserIdentity: async () => ({ subject: "teacher-login" }) } };
+  const log = await handler(getStaffSessionLog)(teacher, { sessionId: "summary" });
+  assert.equal(log.notes, "Observação da equipe");
+});
 
 test("student attendance uses the student record and sessions of the selected academy", async (t) => {
   t.mock.method(Date, "now", () => clock);

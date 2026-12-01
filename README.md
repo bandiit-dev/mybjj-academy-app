@@ -230,6 +230,12 @@ Practical user lifecycle:
 3. User signs in on mobile/admin through Clerk.
 4. App queries `getCurrentTeacher` / `getCurrentStudent` to resolve app role and access.
 
+The teacher directory exposes contact details to academy admins and to the
+teacher whose profile is requested. Students see directory and schedule fields.
+Teachers can view photos, basic student details and graduation information in
+their selected academy. Recording class attendance and reading session notes
+require an assigned teacher or an academy admin.
+
 ## Environment Variables
 
 ### Backend (`packages/backend/.env.example`)
@@ -237,8 +243,19 @@ Practical user lifecycle:
 - `CONVEX_URL`
 - `CLERK_ISSUER_URL`
 - `CLERK_JWKS_URL`
+- `APP_URL` (admin portal origin used for Stripe and Clerk invitations)
 - `RESEND_API_KEY`
 - `RESEND_FROM_EMAIL`
+
+Set `APP_URL` on each Convex deployment. Use `http://localhost:3000`
+for local development and `https://admin.mybjjacademy.com.br` for production.
+Clerk invitations always open the root of that origin.
+
+Before deploying Convex authentication changes, confirm that the matching Clerk
+instance issues tokens with the `convex` audience. Enable the
+[Clerk Convex integration](https://clerk.com/docs/guides/development/integrations/databases/convex)
+for session tokens, or ensure the existing `convex` JWT template sends
+`"aud": "convex"`.
 
 ### Mobile (`apps/mobile/.env.example`)
 

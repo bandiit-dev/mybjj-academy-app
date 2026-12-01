@@ -11,7 +11,7 @@ import {
 } from "./lib/auth";
 import { addPlanMonths } from "./lib/studentPlans";
 import { toIsoDate } from "./lib/validators";
-import { classTitle } from "./classes";
+import { classTitle, sessionScheduleEntry } from "./classes";
 
 const enrollmentStatusValidator = v.union(v.literal("Confirmed"), v.literal("Cancelled"));
 
@@ -152,11 +152,16 @@ export const getMyUpcomingEnrollments = query({
     const sessions = await Promise.all(confirmed.map((enrollment) => ctx.db.get(enrollment.classSessionId)));
 
     return confirmed
-      .map((enrollment, index) => ({ enrollment, session: sessions[index] }))
-      .filter((item) => item.session !== null && item.session.gymIds.some(gymId => student.gymIds.includes(gymId)) && item.session.status !== "Cancelled" && item.session.sessionDate >= today)
+      .flatMap((enrollment, index) => {
+        const session = sessions[index];
+        return session && session.gymIds.some(gymId => student.gymIds.includes(gymId)) &&
+          session.status !== "Cancelled" && session.sessionDate >= today
+          ? [{ enrollment, session: sessionScheduleEntry(session) }]
+          : [];
+      })
       .sort((a, b) => {
-        const dateOrder = a.session!.sessionDate.localeCompare(b.session!.sessionDate);
-        return dateOrder === 0 ? a.session!.startsAt - b.session!.startsAt : dateOrder;
+        const dateOrder = a.session.sessionDate.localeCompare(b.session.sessionDate);
+        return dateOrder === 0 ? a.session.startsAt - b.session.startsAt : dateOrder;
       });
   }
 });

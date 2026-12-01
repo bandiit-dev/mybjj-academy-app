@@ -6,7 +6,6 @@ import {
   BELT_LABELS,
   BELT_CLASSES,
 } from "@mybjj/backend/convex/lib/validators";
-import type { Doc } from "@mybjj/backend/convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import Image from "next/image";
 import Link from "next/link";
@@ -35,9 +34,7 @@ function initials(name: string) {
 }
 
 export function ProfessorsPage() {
-  const teachers = useQuery(api.teachers.getAllTeachers) as
-    | Doc<"teachers">[]
-    | undefined;
+  const teachers = useQuery(api.teachers.getAllTeachers);
   const unities = useQuery(api.unities.getAllUnities);
   const classes = useQuery(api.classes.getAllClasses);
   const classCounts = useMemo(() => {
@@ -65,10 +62,10 @@ export function ProfessorsPage() {
         return (
           (!term ||
             [item.name, item.email, item.phone].some((v) =>
-              v.toLocaleLowerCase("pt-BR").includes(term),
+              v?.toLocaleLowerCase("pt-BR").includes(term),
             )) &&
           (belt === "all" || item.belt === belt) &&
-          (unit === "all" || item.unityIds.some((id) => id === unit)) &&
+          (unit === "all" || item.unityIds?.some((id) => id === unit)) &&
           (role === "all" || item.role === role)
         );
       }),
@@ -184,7 +181,7 @@ export function ProfessorsPage() {
                     </td>
                     <td>
                       {item.unityIds
-                        .map((id) => unityById.get(id))
+                              ?.map((id) => unityById.get(id))
                         .filter(Boolean)
                         .join(", ") || "—"}
                     </td>

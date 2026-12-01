@@ -8,6 +8,12 @@ import { assertWeekDays, WEEK_DAYS } from "./lib/validators";
 
 import { academyToday } from "./lib/studentPlans";
 
+export function sessionScheduleEntry({
+  _id, classId, sessionDate, startsAt, endsAt, status, teacherIds, gymIds,
+}: Doc<"classSessions">) {
+  return { _id, classId, sessionDate, startsAt, endsAt, status, teacherIds, gymIds };
+}
+
 export function classTitle(
   template?: Pick<Doc<"classes">, "level" | "classType"> | null,
 ) {

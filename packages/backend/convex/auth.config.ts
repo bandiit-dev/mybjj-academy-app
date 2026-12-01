@@ -6,6 +6,7 @@ export default {
   providers: [
     {
       type: "customJwt",
+      applicationID: "convex",
       issuer: clerkIssuer,
       jwks: `${clerkIssuer}/.well-known/jwks.json`,
       algorithm: "RS256"

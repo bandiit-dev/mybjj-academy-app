@@ -22,7 +22,7 @@ function convexSiteUrl() {
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ studentId: string }> }) {
-  const { getToken, userId } = await auth();
+  const { getToken, sessionClaims, userId } = await auth();
   if (!userId) return new Response(null, { status: 401, headers });
 
   const { studentId } = await params;
@@ -32,7 +32,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ stu
   const url = new URL("/student-photo", siteUrl);
   url.searchParams.set("studentId", studentId);
   try {
-    const token = await getToken({ template: "convex" });
+    const token = sessionClaims?.aud === "convex"
+      ? await getToken()
+      : await getToken({ template: "convex" });
     if (!token) return new Response(null, { status: 401, headers });
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` },

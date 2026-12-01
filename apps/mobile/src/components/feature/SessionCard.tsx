@@ -1,11 +1,12 @@
 import { Pressable, Text, View } from "react-native";
 
-import type { Doc } from "../../lib/convex";
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "../../lib/convex";
 import { Card } from "../ui/Card";
 import { Badge } from "../ui/Badge";
 
 type Props = {
-  session: Doc<"classSessions">;
+  session: FunctionReturnType<typeof api.classSessions.getUpcomingClassSessions>[number];
   onPress: () => void;
 };
 

@@ -1,8 +1,9 @@
 import { assertAdminGymScope } from "./lib/auth";
-import { mutationGeneric as mutation, queryGeneric as query } from "convex/server";
+import { mutationGeneric as mutation } from "convex/server";
+import { query } from "./_generated/server";
 import { assertDegree, beltValidator, teacherClassTypeValidator } from "./lib/validators";
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 
 import {
   getAccessibleGymIds,
@@ -12,6 +13,23 @@ import {
 } from "./lib/auth";
 
 const userTypeValidator = v.union(v.literal("Normal"), v.literal("Admin"));
+
+function teacherDirectory({ _id, name, belt, degree, classType, role }: Doc<"teachers">) {
+  return { _id, name, belt, degree, classType, role };
+}
+
+function teacherContact({ email, phone, picture, unityIds }: Doc<"teachers">) {
+  return { email, phone, picture, unityIds };
+}
+
+function teacherProfile(teacher: Doc<"teachers">) {
+  return {
+    ...teacherDirectory(teacher),
+    ...teacherContact(teacher),
+    gymIds: teacher.gymIds,
+    userType: teacher.userType,
+  };
+}
 
 export const createTeacher = mutation({
   args: {
@@ -106,24 +124,33 @@ export const updateTeacher = mutation({
 export const getTeacherById = query({
   args: { teacherId: v.id("teachers") },
   handler: async (ctx, { teacherId }) => {
-    const { gymIds } = await getAccessibleGymIds(ctx);
+    const { gymIds, principal } = await getAccessibleGymIds(ctx);
+    if (!principal.isAdmin && principal.teacher?._id !== teacherId) return null;
     const teacher = await ctx.db.get(teacherId);
-    return teacher?.gymIds.some((gymId: Id<"gyms">) => gymIds.has(gymId)) ? teacher : null;
+    return teacher?.gymIds.some(gymId => gymIds.has(gymId)) ? teacherProfile(teacher) : null;
   }
 });
 
 export const getAllTeachers = query({
   args: {},
   handler: async (ctx) => {
-    const { gymIds } = await getAccessibleGymIds(ctx);
+    const { gymIds, principal } = await getAccessibleGymIds(ctx);
     const teachers = await ctx.db.query("teachers").collect();
-    return teachers.filter((teacher) => teacher.gymIds.some((gymId: Id<"gyms">) => gymIds.has(gymId)));
+    return teachers
+      .filter(teacher => teacher.gymIds.some(gymId => gymIds.has(gymId)))
+      .map(teacher => ({
+        ...teacherDirectory(teacher),
+        ...(principal.isAdmin || principal.teacher?._id === teacher._id
+          ? teacherContact(teacher)
+          : {}),
+      }));
   }
 });
 
 export const getCurrentTeacher = query({
   args: {},
   handler: async (ctx) => {
-    return (await getCurrentPrincipal(ctx)).teacher;
+    const { teacher } = await getCurrentPrincipal(ctx);
+    return teacher ? teacherProfile(teacher) : null;
   }
 });

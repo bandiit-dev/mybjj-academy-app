@@ -163,13 +163,28 @@ async function existingClerkAccount(email: string) {
 
 class DuplicateClerkInvitation extends Error {}
 
-async function createClerkInvitation(email: string, redirectUrl: string) {
+// Older portals can still send redirectUrl while deployments are rolling out.
+// The server always builds the destination independently.
+const legacyRedirectUrlValidator = v.optional(v.string());
+
+function invitationRedirectUrl() {
+  const configuredUrl = process.env.APP_URL?.trim();
+  if (!configuredUrl) throw new Error("Configure APP_URL para enviar convites.");
+  const url = new URL(configuredUrl);
+  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.username || url.password || (url.protocol !== "https:" && !(url.protocol === "http:" && isLocal))) {
+    throw new Error("APP_URL deve indicar a origem HTTPS do portal.");
+  }
+  return new URL("/", url.origin).href;
+}
+
+async function createClerkInvitation(email: string) {
   const secret = process.env.CLERK_SECRET_KEY;
   if (!secret) throw new Error("Clerk provisioning is not configured");
   const response = await fetch("https://api.clerk.com/v1/invitations", {
     method: "POST",
     headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ email_address: email.trim().toLowerCase(), redirect_url: redirectUrl, ignore_existing: false }),
+    body: JSON.stringify({ email_address: email.trim().toLowerCase(), redirect_url: invitationRedirectUrl(), ignore_existing: false }),
     signal: AbortSignal.timeout(10_000),
   });
   const body = await response.json() as { id?: string; errors?: Array<{ code?: string; long_message?: string; message?: string }> };
@@ -206,7 +221,7 @@ export const inviteTeacher = action({
   args: {
     name: v.string(), email: v.string(), phone: v.string(), belt: beltValidator, degree: v.number(),
     gymId: v.id("gyms"), unityId: v.id("unities"), role: v.string(), picture: v.string(),
-    classType: teacherClassTypeValidator, userType: userTypeValidator, redirectUrl: v.string()
+    classType: teacherClassTypeValidator, userType: userTypeValidator, redirectUrl: legacyRedirectUrlValidator
   },
   handler: async (ctx, args): Promise<Id<"teachers">> => {
     if (!(await ctx.auth.getUserIdentity())) throw new Error("Unauthorized");
@@ -215,8 +230,8 @@ export const inviteTeacher = action({
     const existingClerkUserId = await existingClerkAccount(args.email);
     const invitationId = existingClerkUserId
       ? undefined
-      : await createClerkInvitation(args.email, args.redirectUrl);
-    const { redirectUrl, ...profile } = args;
+      : await createClerkInvitation(args.email);
+    const { redirectUrl: _legacyRedirectUrl, ...profile } = args;
     return saveInvitation(invitationId, () =>
       ctx.runMutation(internal.provisioning.insertInvitedTeacher, { ...profile, invitationId, existingClerkUserId })
     );
@@ -225,7 +240,6 @@ export const inviteTeacher = action({
 
 async function prepareStudentAccess(
   email: string,
-  redirectUrl: string,
   guardian: boolean,
   pendingInvitationId?: string,
 ): Promise<{
@@ -238,7 +252,7 @@ async function prepareStudentAccess(
     return { link: { invitationId: pendingInvitationId, reuseInvitation: true } };
   }
   try {
-    const invitationId = await createClerkInvitation(email, redirectUrl);
+    const invitationId = await createClerkInvitation(email);
     return { link: { invitationId }, issuedInvitationId: invitationId };
   } catch (error) {
     if (!guardian || !(error instanceof DuplicateClerkInvitation)) throw error;
@@ -268,7 +282,7 @@ export const inviteStudent = action({
     plan: v.optional(studentPlanValidator),
     guardianEmail: v.optional(v.string()),
     name: v.string(), email: v.string(), phone: v.optional(v.string()), dateOfBirth: v.optional(v.string()), belt: beltValidator, degree: v.number(),
-    gymId: v.id("gyms"), unityId: v.id("unities"), redirectUrl: v.string(),
+    gymId: v.id("gyms"), unityId: v.id("unities"), redirectUrl: legacyRedirectUrlValidator,
     picture: v.optional(v.string()), photoId: v.optional(v.id("images")),
   },
   handler: async (ctx, args): Promise<Id<"students">> => {
@@ -281,9 +295,9 @@ export const inviteStudent = action({
     if (args.plan) validateStudentPlan(args.plan);
     assertDateOfBirth(args.dateOfBirth);
     assertDegree(args.degree);
-    const { redirectUrl, ...profile } = args;
+    const { redirectUrl: _legacyRedirectUrl, ...profile } = args;
     const access = await prepareStudentAccess(
-      args.guardianEmail ?? args.email, redirectUrl, args.guardianEmail !== undefined, invitation.pendingInvitationId,
+      args.guardianEmail ?? args.email, args.guardianEmail !== undefined, invitation.pendingInvitationId,
     );
     return saveInvitation(access.issuedInvitationId, () =>
       ctx.runMutation(internal.provisioning.insertInvitedStudent, { ...profile, ...access.link })
@@ -331,7 +345,7 @@ export const updateInvitedStudent = internalMutation({
 });
 
 export const inviteExistingStudent = action({
-  args: { ...existingStudentInvitationArgs, redirectUrl: v.string() },
+  args: { ...existingStudentInvitationArgs, redirectUrl: legacyRedirectUrlValidator },
   handler: async (ctx, args): Promise<Id<"students">> => {
     if (!(await ctx.auth.getUserIdentity())) throw new Error("Unauthorized");
     rejectPublicStudentPhoto(args.picture);
@@ -343,9 +357,9 @@ export const inviteExistingStudent = action({
       studentId: args.studentId, email: args.email, guardianEmail: args.guardianEmail,
       gymId: args.gymId, unityId: args.unityId, studentInvitation: true, plan: args.plan,
     });
-    const { redirectUrl, ...profile } = args;
+    const { redirectUrl: _legacyRedirectUrl, ...profile } = args;
     const access = await prepareStudentAccess(
-      args.guardianEmail ?? args.email, redirectUrl, args.guardianEmail !== undefined, invitation.pendingInvitationId,
+      args.guardianEmail ?? args.email, args.guardianEmail !== undefined, invitation.pendingInvitationId,
     );
     return saveInvitation(access.issuedInvitationId, () =>
       ctx.runMutation(internal.provisioning.updateInvitedStudent, { ...profile, ...access.link })

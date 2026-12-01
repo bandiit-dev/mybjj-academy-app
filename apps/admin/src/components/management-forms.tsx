@@ -433,7 +433,6 @@ export function AddProfessorForm() {
               d.get("classType"),
             ) as Doc<"teachers">["classType"],
             userType: String(d.get("userType")) as "Normal",
-            redirectUrl: `${window.location.origin}/`,
           }),
         )
       }
@@ -554,7 +553,7 @@ export function AddStudentForm() {
             photoId: await uploadPhoto(d, gymId),
           };
           return createAccount
-            ? invite({ ...profile, guardianEmail, redirectUrl: `${window.location.origin}/` })
+            ? invite({ ...profile, guardianEmail })
             : create(profile);
         })
       }
@@ -802,7 +801,6 @@ export function EditStudentForm({ studentId }: { studentId: Id<"students"> }) {
                 gymId,
                 unityId,
                 guardianEmail: guardianAccess ? String(data.get("guardianEmail") ?? "").trim() : undefined,
-                redirectUrl: `${window.location.origin}/`,
               })
             : update({ ...profile, gymIds: [gymId], unityIds: [unityId] });
         })

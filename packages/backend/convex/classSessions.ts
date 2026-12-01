@@ -29,6 +29,7 @@ import {
   classTitle,
   getClassStaff,
   recurringTime,
+  sessionScheduleEntry,
   staffCanManageSession,
   staffClassSessions,
   staffHasClassScope,
@@ -67,7 +68,8 @@ export const getClassSessionById = query({
     const {gymIds} = await getAccessibleGymIds(ctx);
     const session = await ctx.db.get(classSessionId);
     if (!session) return null;
-    return (await sessionsInAcademyScope(ctx, [session], gymIds))[0] ?? null;
+    const [visible] = await sessionsInAcademyScope(ctx, [session], gymIds);
+    return visible ? sessionScheduleEntry(visible) : null;
   }
 });
 
@@ -87,7 +89,8 @@ export const getUpcomingClassSessions = query({
     return (await sessionsInAcademyScope(ctx, scheduled
       .filter(session => includeSessionDate(session.sessionDate, today)), gymIds))
       .sort((a, b) => (a.sessionDate === b.sessionDate ? a.startsAt - b.startsAt : a.sessionDate.localeCompare(b.sessionDate)))
-      .slice(0, limit ?? 50);
+      .slice(0, limit ?? 50)
+      .map(sessionScheduleEntry);
   }
 });
 
@@ -105,14 +108,14 @@ export const getSessionsByDate = query({
         .query("classSessions")
         .withIndex("by_sessionDate_status", (q) => q.eq("sessionDate", sessionDate).eq("status", status))
         .collect();
-      return sessionsInAcademyScope(ctx, sessions, gymIds);
+      return (await sessionsInAcademyScope(ctx, sessions, gymIds)).map(sessionScheduleEntry);
     }
 
     const sessions = await ctx.db
       .query("classSessions")
       .withIndex("by_sessionDate", (q) => q.eq("sessionDate", sessionDate))
       .collect();
-    return sessionsInAcademyScope(ctx, sessions, gymIds);
+    return (await sessionsInAcademyScope(ctx, sessions, gymIds)).map(sessionScheduleEntry);
   }
 });
 
@@ -144,7 +147,8 @@ export const getTeacherUpcomingSessions = query({
           includeSessionDate(session.sessionDate, today)
       ), gymIds))
       .sort((a, b) => (a.sessionDate === b.sessionDate ? a.startsAt - b.startsAt : a.sessionDate.localeCompare(b.sessionDate)))
-      .slice(0, limit ?? 50);
+      .slice(0, limit ?? 50)
+      .map(sessionScheduleEntry);
   }
 });
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 import { getFunctionName } from "convex/server";
 import { createStudent, createStudentWithoutAccount, getGraduationHistory, getStudentDetailsForStaff, revokeGuardianAccess, updateStudent } from "../convex/students";
 import { getOnboardingStatus, listAcademyAccess, listProfileAccess, selectAcademy, linkExistingProfile, resolvePortalAccount, resolveVerifiedProfile } from "../convex/onboarding";
@@ -10,6 +10,9 @@ import { awardDegree, getMyGraduation, getStudentProgress, listCandidates, saveR
 import { ibjjfBeltProgress } from "../convex/lib/ibjjfGraduation";
 
 const handler = (fn: unknown) => (fn as { _handler: (ctx: any, args: any) => Promise<any> })._handler;
+beforeEach(() => {
+  process.env.APP_URL = "http://localhost:3000/assinatura";
+});
 const profile = { name: "Aluno infantil", belt: "GrayWhite", degree: 0, gymId: "gym_1", unityId: "unity_1", picture: "", dateOfBirth: "2018-05-12" };
 
 function context({ admin = true, authenticated = true, email = "owner@example.com" } = {}) {
@@ -94,7 +97,7 @@ test("account invitations require a valid email", async () => {
   }
 });
 
-test("invitations preserve student birth dates and omit redirectUrl from internal mutations", async () => {
+test("invitations use the configured origin and preserve student birth dates", async () => {
   const originalFetch = globalThis.fetch;
   const originalSecret = process.env.CLERK_SECRET_KEY;
   process.env.CLERK_SECRET_KEY = "test-secret";
@@ -116,6 +119,10 @@ test("invitations preserve student birth dates and omit redirectUrl from interna
     assert.equal(mutations[1].classType, "GI_NOGI");
     assert.equal("redirectUrl" in mutations[1], false);
     assert.equal(invitations.length, 2);
+    assert.deepEqual(invitations.map(({ redirect_url }) => redirect_url), [
+      "http://localhost:3000/",
+      "http://localhost:3000/",
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalSecret === undefined) delete process.env.CLERK_SECRET_KEY;
