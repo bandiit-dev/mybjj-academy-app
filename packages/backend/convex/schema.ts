@@ -297,6 +297,8 @@ export default defineSchema({
     sessionId: v.id("classSessions"),
     ledByTeacherId: v.id("teachers"),
     notes: v.string(),
+    groupPhotoStorageId: v.optional(v.id("_storage")),
+    groupPhotoUpdatedAt: v.optional(v.number()),
     updatedAt: v.number()
   }).index("by_sessionId", ["sessionId"])
     .index("by_ledByTeacherId", ["ledByTeacherId"]),

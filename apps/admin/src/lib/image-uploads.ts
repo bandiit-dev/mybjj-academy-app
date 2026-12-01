@@ -37,7 +37,8 @@ async function imageUploadArgs(file: File) {
   if (error) throw new Error(error);
   return {
     base64: await readBase64(file),
-    contentType: file.type || (/\.png$/i.test(file.name) ? "image/png" : "image/jpeg"),
+    contentType:
+      file.type || (/\.png$/i.test(file.name) ? "image/png" : "image/jpeg"),
     fileName: file.name,
   };
 }
@@ -51,7 +52,9 @@ export function useImageUpload() {
       return String(data.get(name) ?? "");
     let result = cache.current.get(file);
     if (!result) {
-      result = imageUploadArgs(file).then(upload).then((image) => image.url);
+      result = imageUploadArgs(file)
+        .then(upload)
+        .then((image) => image.url);
       cache.current.set(file, result);
     }
     try {
@@ -68,7 +71,48 @@ export function useStudentPhotoUpload() {
   return async (data: FormData, gymId: Id<"gyms">) => {
     const file = data.get("pictureFile");
     if (file instanceof File && file.size) {
-      return upload({ ...await imageUploadArgs(file), gymId });
+      return upload({ ...(await imageUploadArgs(file)), gymId });
     }
   };
+}
+
+export async function classSessionPhotoBase64(file: File) {
+  if (!file.size || (file.type && !file.type.startsWith("image/"))) {
+    throw new Error("Selecione um arquivo de imagem.");
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    try {
+      await image.decode();
+    } catch {
+      throw new Error(
+        "Não foi possível abrir a foto. Tente uma imagem JPG ou PNG.",
+      );
+    }
+    const scale = Math.min(
+      1,
+      1600 / Math.max(image.naturalWidth, image.naturalHeight),
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) throw new Error("Não foi possível preparar a foto.");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const photo = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, "image/jpeg", 0.82);
+    });
+    if (!photo || photo.size > MAX_IMAGE_BYTES) {
+      throw new Error("Não foi possível reduzir a foto para até 2 MB.");
+    }
+    return await readBase64(
+      new File([photo], "turma.jpg", { type: "image/jpeg" }),
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

@@ -6,21 +6,30 @@ import {
   BELT_CLASSES,
   BELT_LABELS,
 } from "@mybjj/backend/convex/lib/validators";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { toast } from "react-toastify/unstyled";
 import { AdminShell } from "@/components/dashboard";
 import { ClassHistoryCalendar } from "@/components/class-history-calendar";
 import { ClassScheduleChanges } from "@/components/class-schedule-changes";
+import { ClassSessionPhoto } from "@/components/class-session-photo";
 import {
   ListPagination,
   useListPagination,
 } from "@/components/list-pagination";
 import { PortalImage } from "@/components/portal-image";
 import { SessionAttendancePicker } from "@/components/session-attendance-picker";
+import { classSessionPhotoBase64 } from "@/lib/image-uploads";
 
 const hour = new Intl.DateTimeFormat("pt-BR", {
   hour: "2-digit",
@@ -34,6 +43,9 @@ const rosterLabel = {
   Present: "Presente",
   Absent: "Falta",
 };
+type StaffSessionLog = FunctionReturnType<
+  typeof api.classSessions.getStaffSessionLog
+>;
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof ConvexError && typeof error.data === "string"
@@ -106,22 +118,29 @@ function RegisterClassDate({
 
 function SessionRecord({
   sessionId,
+  data,
   date,
   title,
   startsAt,
 }: {
   sessionId: Id<"classSessions">;
+  data: StaffSessionLog | undefined;
   date: string;
   title: string;
   startsAt: number;
 }) {
-  const data = useQuery(api.classSessions.getStaffSessionLog, { sessionId });
   const save = useMutation(api.classSessions.saveStaffSessionLog);
+  const saveWithPhoto = useAction(
+    api.classSessions.saveStaffSessionLogWithPhoto,
+  );
   const correctAttendance = useMutation(
     api.classSessions.correctStaffSessionAttendance,
   );
   const [draftNotes, setDraftNotes] = useState<string>();
   const [draftTeacherId, setDraftTeacherId] = useState<string>();
+  const [photo, setPhoto] = useState<File>();
+  const filePicker = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
   const formId = useId();
   const [busy, setBusy] = useState(false);
   const [correcting, setCorrecting] = useState<Id<"students">>();
@@ -132,6 +151,12 @@ function SessionRecord({
   );
 
   if (!data) return <p role="status">Carregando registro da aula...</p>;
+
+  function selectPhoto(event: ChangeEvent<HTMLInputElement>) {
+    const chosen = event.currentTarget.files?.[0];
+    if (chosen) setPhoto(chosen);
+    event.currentTarget.value = "";
+  }
 
   async function changeAttendance(
     studentId: Id<"students">,
@@ -155,6 +180,7 @@ function SessionRecord({
     data.leadTeacher?.id ??
     (data.teachers.length === 1 ? data.teachers[0].id : "");
   const notes = draftNotes ?? data.notes;
+  const hasGroupPhoto = data.groupPhotoUpdatedAt != null;
   const viewer = data.teachers.find(
     (teacher) => teacher.id === data.viewerTeacherId,
   );
@@ -165,13 +191,27 @@ function SessionRecord({
     if (busy || !canSave) return;
     setBusy(true);
     try {
-      await save({
+      const args = {
         sessionId,
         ledByTeacherId: teacherId ? (teacherId as Id<"teachers">) : undefined,
         notes,
-      });
+      };
+      if (photo) {
+        const base64 = await classSessionPhotoBase64(photo).catch((cause) => {
+          toast.error(
+            cause instanceof Error
+              ? cause.message
+              : "Não foi possível preparar a foto.",
+          );
+        });
+        if (!base64) return;
+        await saveWithPhoto({ ...args, base64 });
+      } else {
+        await save(args);
+      }
       setDraftNotes(undefined);
       setDraftTeacherId(undefined);
+      setPhoto(undefined);
       toast.success("Registro salvo.");
     } catch (cause) {
       toast.error(errorMessage(cause, "Não foi possível salvar o registro."));
@@ -223,6 +263,64 @@ function SessionRecord({
             placeholder="Ex.: técnicas praticadas ou observações sobre a turma"
           />
         </label>
+        <fieldset
+          className="class-session-photo-field"
+          aria-describedby={`${formId}-photo-help`}
+        >
+          <legend>Foto da turma (opcional)</legend>
+          <div className="class-history-record">
+            <input
+              ref={filePicker}
+              type="file"
+              accept="image/*"
+              hidden
+              disabled={busy}
+              onChange={selectPhoto}
+            />
+            <input
+              ref={camera}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              disabled={busy}
+              onChange={selectPhoto}
+            />
+            <button
+              className="button secondary"
+              type="button"
+              disabled={busy}
+              onClick={() => filePicker.current?.click()}
+            >
+              {hasGroupPhoto ? "Substituir foto" : "Escolher foto"}
+            </button>
+            <button
+              className="button secondary class-session-camera"
+              type="button"
+              disabled={busy}
+              onClick={() => camera.current?.click()}
+            >
+              Tirar foto
+            </button>
+            {photo && (
+              <button
+                className="button secondary"
+                type="button"
+                disabled={busy}
+                onClick={() => setPhoto(undefined)}
+              >
+                Limpar seleção
+              </button>
+            )}
+          </div>
+          <p className="empty-copy" id={`${formId}-photo-help`}>
+            {photo
+              ? `${photo.name} · A foto será enviada ao salvar o registro.`
+              : hasGroupPhoto
+                ? "Escolha outra foto para substituir a que está salva."
+                : "A foto será enviada ao salvar o registro."}
+          </p>
+        </fieldset>
       </form>
       <div className="class-session-roster">
         <header>
@@ -345,6 +443,12 @@ export function ClassDetailsPage({ classId }: { classId: Id<"classes"> }) {
     history?.sessions.find(
       (item) => item._id === (selectedId ?? requestedSession),
     ) ?? history?.sessions.find((item) => item.status !== "Cancelled");
+  const sessionLog = useQuery(
+    api.classSessions.getStaffSessionLog,
+    session && session.status !== "Cancelled"
+      ? { sessionId: session._id }
+      : "skip",
+  );
   const teacher = profile?.status === "ready" && !profile.isAdmin;
   const actions = (
     <>
@@ -395,6 +499,13 @@ export function ClassDetailsPage({ classId }: { classId: Id<"classes"> }) {
                   onSelect={setSelectedId}
                 />
               </section>
+              {session && sessionLog?.groupPhotoUpdatedAt != null && (
+                <ClassSessionPhoto
+                  key={`${session._id}:${sessionLog.groupPhotoUpdatedAt}`}
+                  sessionId={session._id}
+                  alt={`Turma de ${history.title} em ${dateLabel(session.sessionDate)}`}
+                />
+              )}
               {history.canRecord && (
                 <RegisterClassDate
                   classId={classId}
@@ -418,6 +529,7 @@ export function ClassDetailsPage({ classId }: { classId: Id<"classes"> }) {
                 <SessionRecord
                   key={session._id}
                   sessionId={session._id}
+                  data={sessionLog}
                   date={session.sessionDate}
                   title={history.title}
                   startsAt={session.startsAt}

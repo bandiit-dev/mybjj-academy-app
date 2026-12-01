@@ -2992,6 +2992,76 @@ button.class-calendar-day:disabled {
 .class-history-form textarea {
   resize: vertical;
 }
+.class-session-photo-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.class-session-photo-field legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.class-session-photo-field .empty-copy {
+  overflow-wrap: anywhere;
+}
+.class-session-photo-field .class-session-camera {
+  display: none;
+}
+@media (any-pointer: coarse) {
+  .class-session-photo-field .class-session-camera {
+    display: inline-flex;
+  }
+}
+.class-session-group-photo {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--paper);
+}
+.class-session-photo-trigger {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: zoom-in;
+}
+.class-session-photo-dialog {
+  width: min(1120px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100% - 24px);
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: white;
+  color: var(--ink);
+}
+.class-session-photo-dialog::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+.class-session-photo-dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.class-session-photo-expanded {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: min(74dvh, calc(100dvh - 110px));
+  border-radius: 8px;
+  background: var(--paper);
+}
 .class-session-roster {
   margin-top: 12px;
 }

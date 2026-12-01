@@ -3,12 +3,17 @@ import { studentPhotoPath } from "./lib/studentPhotos";
 import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
 import {
+  action,
+  internalMutation,
+  internalQuery,
   mutation,
   query,
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { decodeImageBase64 } from "./lib/imageValidation";
 import {
   getAuthUserIdentity,
   getAccessibleGymIds,
@@ -727,6 +732,7 @@ export const getStaffSessionLog = query({
         .map(toName)
         .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
       leadTeacher: teacherInScope(leadTeacher) ? toName(leadTeacher) : null,
+      groupPhotoUpdatedAt: log?.groupPhotoUpdatedAt ?? null,
       notes: log?.notes ?? "",
       viewerTeacherId: staff.teacher?._id ?? null,
       isAdmin: staff.isAdmin,
@@ -884,42 +890,113 @@ export const recordClassDate = mutation({
   },
 });
 
-export const saveStaffSessionLog = mutation({
-  args: {
-    sessionId: v.id("classSessions"),
-    ledByTeacherId: v.optional(v.id("teachers")),
-    notes: v.string(),
+const sessionLogArgs = {
+  sessionId: v.id("classSessions"),
+  ledByTeacherId: v.optional(v.id("teachers")),
+  notes: v.string(),
+};
+
+async function saveSessionLog(
+  ctx: MutationCtx,
+  { sessionId, ledByTeacherId, notes }: {
+    sessionId: Id<"classSessions">;
+    ledByTeacherId?: Id<"teachers">;
+    notes: string;
   },
-  handler: async (ctx, { sessionId, ledByTeacherId, notes }) => {
-    const { staff, session, sessionGyms } = await staffHistorySession(
-      ctx,
-      sessionId,
-    );
-    const previous = await sessionLog(ctx, sessionId);
-    const teacherId = staff.isAdmin
-      ? ledByTeacherId
-      : (previous?.ledByTeacherId ?? staff.teacher?._id);
-    const teacher = teacherId && (await ctx.db.get(teacherId));
-    if (!teacher || !teacher.gymIds.some((id) => sessionGyms.has(id))) {
-      throw new ConvexError("Selecione o professor responsável pela aula.");
+  groupPhotoStorageId?: Id<"_storage">,
+) {
+  const { staff, session, sessionGyms } = await staffHistorySession(
+    ctx,
+    sessionId,
+  );
+  const previous = await sessionLog(ctx, sessionId);
+  const previousPhoto = previous?.groupPhotoStorageId;
+  const teacherId = staff.isAdmin
+    ? ledByTeacherId
+    : (previous?.ledByTeacherId ?? staff.teacher?._id);
+  const teacher = teacherId && (await ctx.db.get(teacherId));
+  if (!teacher || !teacher.gymIds.some((id) => sessionGyms.has(id))) {
+    throw new ConvexError("Selecione o professor responsável pela aula.");
+  }
+  const content = notes.trim();
+  if (content.length > 3000)
+    throw new ConvexError("A observação deve ter até 3.000 caracteres.");
+  const now = Date.now();
+  const log = {
+    sessionId,
+    ledByTeacherId: teacher._id,
+    notes: content,
+    updatedAt: now,
+    ...(groupPhotoStorageId ? { groupPhotoStorageId, groupPhotoUpdatedAt: now } : {}),
+  };
+  if (previous) await ctx.db.patch(previous._id, log);
+  else await ctx.db.insert("classSessionLogs", log);
+  await ctx.db.patch(sessionId, {
+    status: "Completed",
+    teacherIds: [...new Set([...session.teacherIds, teacher._id])],
+    updatedAt: now,
+  });
+  if (groupPhotoStorageId && previousPhoto && previousPhoto !== groupPhotoStorageId) {
+    await ctx.storage.delete(previousPhoto);
+  }
+}
+
+export const saveStaffSessionLog = mutation({
+  args: sessionLogArgs,
+  handler: saveSessionLog,
+});
+
+export const authorizeStaffSessionPhoto = internalQuery({
+  args: { sessionId: v.id("classSessions") },
+  handler: async (ctx, { sessionId }) => {
+    await staffHistorySession(ctx, sessionId);
+  },
+});
+
+export const saveStaffSessionPhoto = internalMutation({
+  args: { ...sessionLogArgs, storageId: v.id("_storage") },
+  handler: (ctx, { storageId, ...args }) => saveSessionLog(ctx, args, storageId),
+});
+
+export const saveStaffSessionLogWithPhoto = action({
+  args: { ...sessionLogArgs, base64: v.string() },
+  handler: async (ctx, { base64, ...args }): Promise<void> => {
+    await ctx.runQuery(internal.classSessions.authorizeStaffSessionPhoto, { sessionId: args.sessionId });
+    let bytes;
+    try {
+      bytes = decodeImageBase64(base64, "image/jpeg");
+    } catch (cause) {
+      throw new ConvexError(cause instanceof Error ? cause.message : "Foto inválida.");
     }
-    const content = notes.trim();
-    if (content.length > 3000)
-      throw new ConvexError("A observação deve ter até 3.000 caracteres.");
-    const now = Date.now();
-    const log = {
-      sessionId,
-      ledByTeacherId: teacher._id,
-      notes: content,
-      updatedAt: now,
-    };
-    if (previous) await ctx.db.patch(previous._id, log);
-    else await ctx.db.insert("classSessionLogs", log);
-    await ctx.db.patch(sessionId, {
-      status: "Completed",
-      teacherIds: [...new Set([...session.teacherIds, teacher._id])],
-      updatedAt: now,
-    });
+    const storageId = await ctx.storage.store(new Blob([bytes], { type: "image/jpeg" }));
+    try {
+      await ctx.runMutation(internal.classSessions.saveStaffSessionPhoto, { ...args, storageId });
+    } catch (cause) {
+      await ctx.storage.delete(storageId);
+      throw cause;
+    }
+  },
+});
+
+export const resolveStaffSessionPhoto = internalQuery({
+  args: { sessionId: v.id("classSessions") },
+  handler: async (ctx, { sessionId }) => {
+    try {
+      await staffHistorySession(ctx, sessionId);
+    } catch {
+      return null;
+    }
+    return (await sessionLog(ctx, sessionId))?.groupPhotoStorageId ?? null;
+  },
+});
+
+export const getStaffSessionPhoto = action({
+  args: { sessionId: v.id("classSessions") },
+  handler: async (ctx, { sessionId }): Promise<ArrayBuffer | null> => {
+    const storageId = await ctx.runQuery(internal.classSessions.resolveStaffSessionPhoto, { sessionId });
+    if (!storageId) return null;
+    const photo = await ctx.storage.get(storageId);
+    return photo ? await photo.arrayBuffer() : null;
   },
 });
 

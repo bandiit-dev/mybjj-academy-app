@@ -11,12 +11,15 @@ import {
   getStaffClassHistory,
   getStaffScheduleOccurrence,
   getStaffSessionLog,
+  getStaffSessionPhoto,
   getTeacherClassHistory,
   getMonthlyTeachingCounts,
   markStaffSessionPresence,
   markStaffSessionPresences,
   recordClassDate,
+  resolveStaffSessionPhoto,
   saveStaffSessionLog,
+  saveStaffSessionPhoto,
 } from "../convex/classSessions";
 import { cancelEnrollment, getMyEnrollmentForSession, getSessionRoster } from "../convex/enrollments";
 import { getOnboardingStatus, selectAcademy } from "../convex/onboarding";
@@ -805,6 +808,53 @@ test("assigned staff can register a past recurring class without creating duplic
     handler(recordClassDate)(ctx, { ...args, date: "2026-11-27" }),
     /já realizada/,
   );
+});
+
+test("the session photo stays private and is replaced without losing notes", async (t) => {
+  let now = clock;
+  t.mock.method(Date, "now", () => now);
+  const { ctx } = fixture("teacher-login");
+  const deleted: string[] = [];
+  const services = {
+    ...ctx,
+    storage: { delete: async (id: string) => { deleted.push(id); } },
+  };
+  const sessionId = "monday";
+  const photo = handler(resolveStaffSessionPhoto);
+  const save = handler(saveStaffSessionPhoto);
+  const log = () => handler(getStaffSessionLog)(services, { sessionId });
+  await save(services, { sessionId, notes: "Primeiro registro", storageId: "photo-one" });
+  assert.equal(await photo(services, { sessionId }), "photo-one");
+  assert.equal((await log()).groupPhotoUpdatedAt, clock);
+
+  const studentServices = {
+    ...services,
+    auth: { getUserIdentity: async () => ({ subject: "student-login" }) },
+  };
+  assert.equal(await photo(studentServices, { sessionId }), null);
+  await assert.rejects(
+    save(studentServices, { sessionId, notes: "", storageId: "unauthorized" }),
+    /teacher or admin/,
+  );
+  assert.equal(await photo(services, { sessionId: "outside-scope" }), null);
+
+  const photoBytes = new Uint8Array([255, 216, 255, 217]);
+  const readPhoto = async (viewer: typeof services) =>
+    handler(getStaffSessionPhoto)({
+      runQuery: (_query: unknown, args: unknown) => photo(viewer, args),
+      storage: { get: async () => new Blob([photoBytes]) },
+    }, { sessionId });
+  assert.deepEqual(new Uint8Array(await readPhoto(services)), photoBytes);
+  assert.equal(await readPhoto(studentServices), null);
+
+  await handler(saveStaffSessionLog)(services, { sessionId, notes: "Notas atualizadas" });
+  assert.equal(await photo(services, { sessionId }), "photo-one");
+  now++;
+  await save(services, { sessionId, notes: (await log()).notes, storageId: "photo-two" });
+  assert.equal(await photo(services, { sessionId }), "photo-two");
+  assert.equal((await log()).notes, "Notas atualizadas");
+  assert.equal((await log()).groupPhotoUpdatedAt, now);
+  assert.deepEqual(deleted, ["photo-one"]);
 });
 
 test("the staff calendar offers only available recurring dates and opens them without completing the session", async (t) => {
