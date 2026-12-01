@@ -2,6 +2,12 @@
 
 import { PortalImage } from "@/components/portal-image";
 import { getStudentPlan } from "@mybjj/backend/convex/lib/studentPlans";
+import {
+  BELTS,
+  BELT_CLASSES,
+  BELT_LABELS,
+  type Belt,
+} from "@mybjj/backend/convex/lib/validators";
 import { api } from "@mybjj/backend/convex/_generated/api";
 import type { Doc } from "@mybjj/backend/convex/_generated/dataModel";
 import { SignOutButton, UserButton, useUser } from "@clerk/nextjs";
@@ -277,6 +283,51 @@ const weekDayLabels = {
   Friday: "Sex",
   Saturday: "Sáb",
 } as const;
+
+function StudentsByBeltPanel({
+  students,
+}: {
+  students: Pick<Doc<"students">, "belt">[] | undefined;
+}) {
+  const counts = new Map<Belt, number>();
+  for (const { belt } of students ?? []) {
+    counts.set(belt, (counts.get(belt) ?? 0) + 1);
+  }
+
+  return (
+    <section className="panel" aria-labelledby="students-by-belt-heading">
+      <header>
+        <h2 id="students-by-belt-heading">Alunos por faixa</h2>
+      </header>
+      {students === undefined ? (
+        <p className="empty-copy dashboard-belt-list" role="status">
+          Carregando alunos...
+        </p>
+      ) : (
+        <ul className="dashboard-belt-list" role="list">
+          {BELTS.map((belt) => {
+            const total = counts.get(belt) ?? 0;
+            return (
+              <li key={belt}>
+                <i
+                  className={`belt-line ${BELT_CLASSES[belt]}`}
+                  aria-hidden="true"
+                />
+                <span>{BELT_LABELS[belt]}</span>
+                <strong>
+                  {total}
+                  <span className="sr-only">
+                    {total === 1 ? " aluno" : " alunos"}
+                  </span>
+                </strong>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 function MonthlyTeachingPanel({
   month,
@@ -664,6 +715,7 @@ export function Dashboard() {
                 </small>
               </div>
             </section>
+            <StudentsByBeltPanel students={students} />
             <section className="panel monthly-class-panel">
               <header>
                 <h2>Aula com mais alunos presentes</h2>

@@ -331,6 +331,28 @@ select:focus-visible {
   margin: 0;
   font-size: 16px;
 }
+.dashboard-belt-list {
+  margin: 16px 0 0;
+}
+ul.dashboard-belt-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.dashboard-belt-list li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.dashboard-belt-list strong {
+  font-variant-numeric: tabular-nums;
+}
 .panel header a:not(.card-action) {
   color: #2563eb;
   font-size: 11px;
