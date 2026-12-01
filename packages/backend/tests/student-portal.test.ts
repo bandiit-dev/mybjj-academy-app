@@ -7,6 +7,7 @@ import {
   correctStaffSessionAttendance,
   getClassSessionById,
   getClassSessionDetail,
+  getStaffClassCalendar,
   getStaffClassHistory,
   getStaffScheduleOccurrence,
   getStaffSessionLog,
@@ -804,6 +805,34 @@ test("assigned staff can register a past recurring class without creating duplic
     handler(recordClassDate)(ctx, { ...args, date: "2026-11-27" }),
     /já realizada/,
   );
+});
+
+test("the staff calendar offers only available recurring dates and opens them without completing the session", async (t) => {
+  t.mock.method(Date, "now", () => clock);
+  const { ctx, tables, friday } = fixture("teacher-login");
+  const classId = "class-intro";
+  const calendar = (month: string) => handler(getStaffClassCalendar)(ctx, { classId, month });
+  tables.classSessions.push({ ...friday, _id: "calendar-existing" });
+  assert.deepEqual(await calendar("2026-11"), ["2026-11-13"]);
+  assert.deepEqual(await calendar("2026-12"), []);
+
+  tables.classSessions.push({
+    ...friday,
+    _id: "rescheduled",
+    originalSessionDate: "2026-11-13",
+    sessionDate: "2026-11-14",
+  });
+  assert.deepEqual(await calendar("2026-11"), []);
+  tables.classSessions.pop();
+
+  const args = { classId, date: "2026-11-13", prepareOnly: true };
+  const sessionId = await handler(recordClassDate)(ctx, args);
+  assert.equal(await handler(recordClassDate)(ctx, args), sessionId);
+  const session = tables.classSessions.find(row => row._id === sessionId);
+  assert.equal(session?.status, "Scheduled");
+  assert.deepEqual(await calendar("2026-11"), []);
+  await handler(saveStaffSessionLog)(ctx, { sessionId, notes: "Treino de guarda" });
+  assert.equal(session?.status, "Completed");
 });
 
 test("teacher history and monthly totals count only completed sessions for the recorded lead in scope", async (t) => {

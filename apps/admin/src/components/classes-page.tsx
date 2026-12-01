@@ -130,10 +130,17 @@ export function ClassesPage() {
                 {filtered.map((item) => (
                   <tr key={item._id}>
                     <td>
-                      <strong>
-                        {item.classType} ·{" "}
-                        {item.level === "Beginner" ? "Iniciantes" : "Avançados"}
-                      </strong>
+                      <Link
+                        className="class-title-link"
+                        href={`/aulas/${item._id}`}
+                      >
+                        <strong>
+                          {item.classType} ·{" "}
+                          {item.level === "Beginner"
+                            ? "Iniciantes"
+                            : "Avançados"}
+                        </strong>
+                      </Link>
                     </td>
                     <td>
                       <span

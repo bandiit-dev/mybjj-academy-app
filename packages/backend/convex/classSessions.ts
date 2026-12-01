@@ -580,6 +580,51 @@ export const getStaffClassHistory = query({
   },
 });
 
+export const getStaffClassCalendar = query({
+  args: { classId: v.id("classes"), month: v.string() },
+  handler: async (ctx, { classId, month }) => {
+    const firstDay = `${month}-01`;
+    assertPlanDate(firstDay);
+    const staff = await getClassStaff(ctx);
+    const template = await ctx.db.get(classId);
+    if (
+      !template ||
+      !staffHasClassScope(staff, template) ||
+      !template.gymIds.every((id) => staff.gymIds.has(id)) ||
+      (!staff.isAdmin &&
+        !template.teacherIds.some((id) => id === staff.teacher?._id))
+    ) {
+      return [];
+    }
+
+    const now = Date.now();
+    const today = academyToday(now);
+    const nextMonth = addPlanMonths(firstDay, 1);
+    if (firstDay > today) return [];
+    const lastDay =
+      today < nextMonth
+        ? Number(today.slice(8))
+        : new Date(Date.parse(nextMonth) - 86_400_000).getUTCDate();
+    const sessions = await staffClassSessions(ctx, classId).collect();
+    const occupiedDates = new Set(
+      sessions.flatMap((session) =>
+        session.originalSessionDate
+          ? [session.sessionDate, session.originalSessionDate]
+          : [session.sessionDate],
+      ),
+    );
+    const dates: string[] = [];
+    for (let day = 1; day <= lastDay; day++) {
+      const date = `${month}-${String(day).padStart(2, "0")}`;
+      const time = recurringTime(template, date);
+      if (!occupiedDates.has(date) && time?.endsAt && time.startsAt <= now) {
+        dates.push(date);
+      }
+    }
+    return dates;
+  },
+});
+
 function sessionLog(ctx: Pick<QueryCtx, "db">, sessionId: Id<"classSessions">) {
   return ctx.db
     .query("classSessionLogs")
@@ -755,8 +800,12 @@ export const correctStaffSessionAttendance = mutation({
 });
 
 export const recordClassDate = mutation({
-  args: { classId: v.id("classes"), date: v.string() },
-  handler: async (ctx, { classId, date }) => {
+  args: {
+    classId: v.id("classes"),
+    date: v.string(),
+    prepareOnly: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { classId, date, prepareOnly }) => {
     const staff = await getClassStaff(ctx);
     const template = await ctx.db.get(classId);
     if (
@@ -812,10 +861,11 @@ export const recordClassDate = mutation({
       teacherIds: template.teacherIds,
       gymIds: template.gymIds,
       unityIds: template.unityIds,
-      status: "Completed",
+      status: prepareOnly ? "Scheduled" : "Completed",
       createdAt: now,
       updatedAt: now,
     });
+    if (prepareOnly) return sessionId;
     const leadId = staff.isAdmin
       ? template.teacherIds.length === 1
         ? template.teacherIds[0]

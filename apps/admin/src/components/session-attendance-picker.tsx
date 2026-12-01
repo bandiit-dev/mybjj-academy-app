@@ -92,7 +92,7 @@ export function SessionAttendancePicker({
   return (
     <>
       <button className="button secondary" type="button" onClick={open}>
-        Marcar presença
+        Adicionar aluno presente
       </button>
       <dialog
         ref={dialog}

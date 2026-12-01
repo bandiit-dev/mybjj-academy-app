@@ -19,6 +19,7 @@ import { useMemo, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { AcademySwitcher } from "@/components/academy-switcher";
 import { GraduationDashboard } from "@/components/graduation-dashboard";
+import { ListPagination, useListPagination } from "@/components/list-pagination";
 import { useAcademyDay } from "@/hooks/use-academy-day";
 
 const classDateTime = new Intl.DateTimeFormat("pt-BR", {
@@ -383,49 +384,6 @@ function MonthlyTeachingPanel({
 
 const dashboardPageSize = 10;
 
-function useDashboardPage(total: number) {
-  const [requestedPage, setPage] = useState(0);
-  const pageCount = Math.max(1, Math.ceil(total / dashboardPageSize));
-  const page = Math.min(requestedPage, pageCount - 1);
-  const start = page * dashboardPageSize;
-  return { page, pageCount, start, setPage };
-}
-
-function DashboardPagination({
-  label,
-  pagination,
-}: {
-  label: string;
-  pagination: ReturnType<typeof useDashboardPage>;
-}) {
-  const { page, pageCount, setPage } = pagination;
-  if (pageCount <= 1) return null;
-
-  return (
-    <footer className="students-pagination">
-      <span aria-live="polite">
-        Página {page + 1} de {pageCount}
-      </span>
-      <nav aria-label={label}>
-        <button
-          type="button"
-          disabled={page === 0}
-          onClick={() => setPage(page - 1)}
-        >
-          Anterior
-        </button>
-        <button
-          type="button"
-          disabled={page === pageCount - 1}
-          onClick={() => setPage(page + 1)}
-        >
-          Próxima
-        </button>
-      </nav>
-    </footer>
-  );
-}
-
 export function Dashboard() {
   const students = useQuery(api.students.getAllStudents, {});
   const teachers = useQuery(api.teachers.getAllTeachers);
@@ -460,9 +418,10 @@ export function Dashboard() {
       ),
     [students],
   );
-  const studentPage = useDashboardPage(sortedStudents.length);
-  const classPage = useDashboardPage(
+  const studentPage = useListPagination(sortedStudents.length, dashboardPageSize);
+  const classPage = useListPagination(
     teachers && units ? (classes?.length ?? 0) : 0,
+    dashboardPageSize,
   );
   const activeStudents = students?.filter(
     (student) => getStudentPlan(student).isActive,
@@ -576,7 +535,7 @@ export function Dashboard() {
                   </table>
                 </div>
               )}
-              <DashboardPagination
+              <ListPagination
                 label="Paginação de alunos"
                 pagination={studentPage}
               />
@@ -661,7 +620,7 @@ export function Dashboard() {
                   </table>
                 </div>
               )}
-              <DashboardPagination
+              <ListPagination
                 label="Paginação de aulas"
                 pagination={classPage}
               />

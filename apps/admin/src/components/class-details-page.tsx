@@ -13,7 +13,12 @@ import { useSearchParams } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "react-toastify/unstyled";
 import { AdminShell } from "@/components/dashboard";
+import { ClassHistoryCalendar } from "@/components/class-history-calendar";
 import { ClassScheduleChanges } from "@/components/class-schedule-changes";
+import {
+  ListPagination,
+  useListPagination,
+} from "@/components/list-pagination";
 import { PortalImage } from "@/components/portal-image";
 import { SessionAttendancePicker } from "@/components/session-attendance-picker";
 
@@ -23,6 +28,7 @@ const hour = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
 });
 const dateLabel = (date: string) => date.split("-").reverse().join("/");
+const rosterPageSize = 10;
 const rosterLabel = {
   Confirmed: "Confirmado pelo aluno",
   Present: "Presente",
@@ -48,6 +54,7 @@ function RegisterClassDate({
   const [date, setDate] = useState(today);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const helpId = useId();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -67,12 +74,18 @@ function RegisterClassDate({
       <header>
         <h2>Registrar aula realizada</h2>
       </header>
+      <p className="empty-copy" id={helpId}>
+        Use este bloco quando uma aula já aconteceu e a data ainda não aparece
+        no histórico. Selecione a data para abrir o registro e lançar as
+        presenças e observações.
+      </p>
       <form className="class-history-record" onSubmit={submit}>
         <label className="management-field">
           <span>Data da aula</span>
           <input
             required
             type="date"
+            aria-describedby={helpId}
             max={today}
             value={date}
             onChange={(event) => setDate(event.target.value)}
@@ -113,6 +126,10 @@ function SessionRecord({
   const [busy, setBusy] = useState(false);
   const [correcting, setCorrecting] = useState<Id<"students">>();
   const [attendanceError, setAttendanceError] = useState("");
+  const rosterPage = useListPagination(
+    data?.students.length ?? 0,
+    rosterPageSize,
+  );
 
   if (!data) return <p role="status">Carregando registro da aula...</p>;
 
@@ -208,14 +225,16 @@ function SessionRecord({
         </label>
       </form>
       <div className="class-session-roster">
-        <h3>Alunos da aula ({data.students.length})</h3>
-        <SessionAttendancePicker
-          sessionId={sessionId}
-          title={title}
-          schedule={`${dateLabel(date)}, ${hour.format(startsAt)}`}
-          roster={data.students}
-          availableStudents={data.availableStudents}
-        />
+        <header>
+          <h3>Alunos da aula ({data.students.length})</h3>
+          <SessionAttendancePicker
+            sessionId={sessionId}
+            title={title}
+            schedule={`${dateLabel(date)}, ${hour.format(startsAt)}`}
+            roster={data.students}
+            availableStudents={data.availableStudents}
+          />
+        </header>
         {attendanceError && (
           <p className="payment-error" role="alert">
             {attendanceError}
@@ -223,78 +242,84 @@ function SessionRecord({
         )}
         {data.students.length ? (
           <ul className="class-session-students">
-            {data.students.map((student) => (
-              <li key={student.id}>
-                <div className="student-identity">
-                  <PortalImage
-                    src={student.picture}
-                    className="professor-avatar"
-                    fallback={
-                      <span aria-hidden="true">
-                        {student.name
-                          .trim()
-                          .split(/\s+/)
-                          .slice(0, 2)
-                          .map((part) => part.charAt(0))
-                          .join("")
-                          .toLocaleUpperCase("pt-BR")}
-                      </span>
-                    }
-                  />
-                  <div className="class-session-student-info">
-                    <Link href={`/alunos/${student.id}`}>
-                      <strong>{student.name}</strong>
-                    </Link>
-                    <div className="class-session-student-belt">
-                      <span className="belt-badge">
-                        <i
-                          className={`belt-dot ${BELT_CLASSES[student.belt]}`}
-                          aria-hidden="true"
-                        />
-                        {BELT_LABELS[student.belt]}
-                      </span>
-                      <small>
-                        {student.degree}{" "}
-                        {student.degree === 1 ? "Grau" : "Graus"}
-                      </small>
+            {data.students
+              .slice(rosterPage.start, rosterPage.start + rosterPageSize)
+              .map((student) => (
+                <li key={student.id}>
+                  <div className="student-identity">
+                    <PortalImage
+                      src={student.picture}
+                      className="professor-avatar"
+                      fallback={
+                        <span aria-hidden="true">
+                          {student.name
+                            .trim()
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((part) => part.charAt(0))
+                            .join("")
+                            .toLocaleUpperCase("pt-BR")}
+                        </span>
+                      }
+                    />
+                    <div className="class-session-student-info">
+                      <Link href={`/alunos/${student.id}`}>
+                        <strong>{student.name}</strong>
+                      </Link>
+                      <div className="class-session-student-belt">
+                        <span className="belt-badge">
+                          <i
+                            className={`belt-dot ${BELT_CLASSES[student.belt]}`}
+                            aria-hidden="true"
+                          />
+                          {BELT_LABELS[student.belt]}
+                        </span>
+                        <small>
+                          {student.degree}{" "}
+                          {student.degree === 1 ? "Grau" : "Graus"}
+                        </small>
+                      </div>
                     </div>
                   </div>
-                </div>
-                <label className="management-field">
-                  <select
-                    value={
-                      student.status === "Confirmed"
-                        ? "Unmarked"
-                        : student.status
-                    }
-                    aria-label={`Presença de ${student.name}`}
-                    disabled={correcting !== undefined}
-                    onChange={(event) => {
-                      const status = event.target.value;
-                      if (
-                        status === "Present" ||
-                        status === "Absent" ||
-                        status === "Unmarked"
-                      ) {
-                        void changeAttendance(student.id, status);
+                  <label className="management-field">
+                    <select
+                      value={
+                        student.status === "Confirmed"
+                          ? "Unmarked"
+                          : student.status
                       }
-                    }}
-                  >
-                    <option value="Unmarked">
-                      {student.status === "Confirmed"
-                        ? rosterLabel.Confirmed
-                        : "Sem registro da equipe"}
-                    </option>
-                    <option value="Present">{rosterLabel.Present}</option>
-                    <option value="Absent">{rosterLabel.Absent}</option>
-                  </select>
-                </label>
-              </li>
-            ))}
+                      aria-label={`Presença de ${student.name}`}
+                      disabled={correcting !== undefined}
+                      onChange={(event) => {
+                        const status = event.target.value;
+                        if (
+                          status === "Present" ||
+                          status === "Absent" ||
+                          status === "Unmarked"
+                        ) {
+                          void changeAttendance(student.id, status);
+                        }
+                      }}
+                    >
+                      <option value="Unmarked">
+                        {student.status === "Confirmed"
+                          ? rosterLabel.Confirmed
+                          : "Sem registro da equipe"}
+                      </option>
+                      <option value="Present">{rosterLabel.Present}</option>
+                      <option value="Absent">{rosterLabel.Absent}</option>
+                    </select>
+                  </label>
+                </li>
+              ))}
           </ul>
         ) : (
           <p className="empty-copy">Nenhum aluno registrado nesta aula.</p>
         )}
+        <ListPagination
+          label="Paginação de alunos da aula"
+          pagination={rosterPage}
+        />
       </div>
       <div>
         <button
@@ -315,10 +340,11 @@ export function ClassDetailsPage({ classId }: { classId: Id<"classes"> }) {
   const profile = useQuery(api.onboarding.getOnboardingStatus);
   const requestedSession = useSearchParams().get("sessao");
   const [selectedId, setSelectedId] = useState<Id<"classSessions">>();
+  const [calendarMonth, setCalendarMonth] = useState<string>();
   const session =
     history?.sessions.find(
       (item) => item._id === (selectedId ?? requestedSession),
-    ) ?? history?.sessions[0];
+    ) ?? history?.sessions.find((item) => item.status !== "Cancelled");
   const teacher = profile?.status === "ready" && !profile.isAdmin;
   const actions = (
     <>
@@ -351,73 +377,61 @@ export function ClassDetailsPage({ classId }: { classId: Id<"classes"> }) {
         ) : !history ? (
           <p>Aula não encontrada ou indisponível para sua conta.</p>
         ) : (
-          <>
-            <section className="academy-card">
-              <header>
-                <h2>{history.title}</h2>
-              </header>
-              {history.sessions.length ? (
-                <label className="management-field class-history-picker">
-                  <span>Histórico de aulas</span>
-                  <select
-                    value={session?._id}
-                    onChange={(event) =>
-                      setSelectedId(event.target.value as Id<"classSessions">)
-                    }
-                  >
-                    {history.sessions.map((item) => (
-                      <option key={item._id} value={item._id}>
-                        {dateLabel(item.sessionDate)} ·{" "}
-                        {hour.format(item.startsAt)}
-                        {item.status === "Scheduled"
-                          ? " · Registro pendente"
-                          : item.status === "Cancelled"
-                            ? " · Cancelada"
-                            : ""}
-                        {item.originalStartsAt !== undefined
-                          ? " · Reagendada"
-                          : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <p className="empty-copy">
-                  Nenhuma sessão registrada para esta aula.
-                </p>
+          <div className="class-details-layout">
+            <div className="class-details-history">
+              <section className="academy-card">
+                <header>
+                  <h2>{history.title}</h2>
+                </header>
+                <ClassHistoryCalendar
+                  classId={classId}
+                  history={history}
+                  selected={session}
+                  month={
+                    calendarMonth ??
+                    (session?.sessionDate ?? history.today).slice(0, 7)
+                  }
+                  onMonthChange={setCalendarMonth}
+                  onSelect={setSelectedId}
+                />
+              </section>
+              {history.canRecord && (
+                <RegisterClassDate
+                  classId={classId}
+                  today={history.today}
+                  onRegistered={(id) => {
+                    setSelectedId(id);
+                    setCalendarMonth(undefined);
+                  }}
+                />
               )}
-            </section>
-            {session?.originalSessionDate &&
-              session.originalStartsAt !== undefined && (
-                <p>
-                  Horário original · {dateLabel(session.originalSessionDate)},{" "}
-                  {hour.format(session.originalStartsAt)}
-                </p>
+            </div>
+            <div className="class-details-day">
+              {session?.originalSessionDate &&
+                session.originalStartsAt !== undefined && (
+                  <p>
+                    Horário original · {dateLabel(session.originalSessionDate)},{" "}
+                    {hour.format(session.originalStartsAt)}
+                  </p>
+                )}
+              {session && session.status !== "Cancelled" && (
+                <SessionRecord
+                  key={session._id}
+                  sessionId={session._id}
+                  date={session.sessionDate}
+                  title={history.title}
+                  startsAt={session.startsAt}
+                />
               )}
-            {session && session.status !== "Cancelled" && (
-              <SessionRecord
-                key={session._id}
-                sessionId={session._id}
-                date={session.sessionDate}
-                title={history.title}
-                startsAt={session.startsAt}
-              />
-            )}
-            {history.canRecord && (
-              <RegisterClassDate
-                classId={classId}
-                today={history.today}
-                onRegistered={setSelectedId}
-              />
-            )}
-            {history.canManageSchedule && (
-              <ClassScheduleChanges
-                classId={classId}
-                today={history.today}
-                nextDate={history.nextScheduleDate}
-              />
-            )}
-          </>
+              {history.canManageSchedule && (
+                <ClassScheduleChanges
+                  classId={classId}
+                  today={history.today}
+                  nextDate={history.nextScheduleDate}
+                />
+              )}
+            </div>
+          </div>
         )}
       </main>
     </AdminShell>
