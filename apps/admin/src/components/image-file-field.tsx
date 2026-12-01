@@ -1,7 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useId, useRef, useState } from "react";
+import { PortalImage } from "@/components/portal-image";
 import { validateImageFile } from "@/lib/image-uploads";
 
 export function ImageFileField({
@@ -36,13 +36,12 @@ export function ImageFileField({
       <label htmlFor={id}>{label}</label>
       <input type="hidden" name={name} value={currentUrl} />
       {(preview || currentUrl) && (
-        <Image
+        <PortalImage
           className="image-file-preview"
           src={preview || currentUrl}
           alt={`Prévia: ${label}`}
-          width={104}
-          height={104}
-          unoptimized
+          fallback={null}
+          contain
         />
       )}
       <input

@@ -1289,7 +1289,7 @@ export function EditAcademyForm() {
           <Field
             name="phone"
             label="Telefone"
-            required
+            type="tel"
             defaultValue={gym.phone}
           />
           <Field

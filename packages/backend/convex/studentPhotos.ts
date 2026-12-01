@@ -77,6 +77,19 @@ export const resolvePhoto = internalQuery({
   },
 });
 
+export const read = action({
+  args: { studentId: v.id("students") },
+  handler: async (ctx, { studentId }): Promise<{
+    bytes: ArrayBuffer;
+    contentType: string;
+  } | null> => {
+    const photo = await ctx.runQuery(internal.studentPhotos.resolvePhoto, { studentId });
+    if (!photo) return null;
+    const blob = await ctx.storage.get(photo.storageId);
+    return blob ? { bytes: await blob.arrayBuffer(), contentType: photo.contentType } : null;
+  },
+});
+
 export const serve = httpAction(async (ctx, request) => {
   const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
   if (!await ctx.auth.getUserIdentity()) return new Response(null, { status: 401, headers });

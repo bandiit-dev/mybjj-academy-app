@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   expireUpload,
   finalizeLegacyPhoto,
+  read,
   resolvePhoto,
   serve,
   upload,
@@ -99,6 +100,28 @@ test("photo bytes are served only to academy staff and the selected student or g
   tables.academySelections[0].studentId = "student";
   tables.students[0].plan = { isActive: false };
   assert.equal(await handler(resolvePhoto)(ctx, { studentId: "student" }), null);
+});
+
+test("the Convex photo action returns bytes only to an authorized viewer", async () => {
+  for (const [subject, allowed] of [
+    [null, false], ["admin", true], ["teacher", true],
+    ["guardian", true], ["peer-login", false], ["outside", false],
+  ] as const) {
+    const { ctx } = fixture(subject);
+    let storageReads = 0;
+    const result = await handler(read)({
+      ...ctx,
+      runQuery: (_fn: unknown, args: object) => handler(resolvePhoto)(ctx, args),
+      storage: { get: async () => { storageReads++; return new Blob(["photo bytes"]); } },
+    }, { studentId: "student" });
+    assert.equal(storageReads, allowed ? 1 : 0);
+    if (!allowed) {
+      assert.equal(result, null);
+    } else {
+      assert.equal(result.contentType, "image/png");
+      assert.equal(new TextDecoder().decode(result.bytes), "photo bytes");
+    }
+  }
 });
 
 test("student uploads do not generate URLs and can be attached only once by the uploading admin in the same academy", async () => {

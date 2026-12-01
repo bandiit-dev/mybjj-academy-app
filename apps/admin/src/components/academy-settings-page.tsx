@@ -7,7 +7,7 @@ import type { Doc, Id } from "@mybjj/backend/convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { toast } from "react-toastify";
+import { toast } from "react-toastify/unstyled";
 import { AdminShell } from "@/components/dashboard";
 import { brlInputValue, readBrlCents } from "@/utils/currency";
 
