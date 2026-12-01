@@ -7,12 +7,15 @@ import {
   PLAN_MONTHS,
   type StudentPlan,
 } from "@mybjj/backend/convex/lib/studentPlans";
+import { brlInputValue, readBrlCents } from "@/utils/currency";
 
 export function readStudentPlan(data: FormData): StudentPlan {
+  const amountCents = readBrlCents(String(data.get("planAmount") ?? ""));
   return {
     type: String(data.get("planType")) as StudentPlan["type"],
     startDate: String(data.get("planStartDate")),
     isActive: data.get("planActive") === "on",
+    amountCents,
   };
 }
 
@@ -46,6 +49,19 @@ export function StudentPlanFields({
             required
             defaultValue={current.startDate}
           />
+        </label>
+        <label className="management-field">
+          <span>Valor por período (R$)</span>
+          <input
+            name="planAmount"
+            inputMode="decimal"
+            defaultValue={brlInputValue(current.amountCents)}
+            placeholder="Usar valor da unidade"
+          />
+          <small className="account-access-help">
+            Preencha somente se este aluno tiver um valor diferente do padrão da
+            unidade.
+          </small>
         </label>
         <label className="account-access-option">
           <input

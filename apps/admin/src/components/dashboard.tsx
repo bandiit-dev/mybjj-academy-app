@@ -1,10 +1,7 @@
 "use client";
 
 import { PortalImage } from "@/components/portal-image";
-import {
-  academyToday,
-  getStudentPlan,
-} from "@mybjj/backend/convex/lib/studentPlans";
+import { getStudentPlan } from "@mybjj/backend/convex/lib/studentPlans";
 import { api } from "@mybjj/backend/convex/_generated/api";
 import type { Doc } from "@mybjj/backend/convex/_generated/dataModel";
 import { SignOutButton, UserButton, useUser } from "@clerk/nextjs";
@@ -16,6 +13,13 @@ import { useMemo, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { AcademySwitcher } from "@/components/academy-switcher";
 import { GraduationDashboard } from "@/components/graduation-dashboard";
+import { useAcademyDay } from "@/hooks/use-academy-day";
+
+const classDateTime = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "America/Sao_Paulo",
+});
 
 const asset = (name: string) => `/figma-dashboard/${name}`;
 const navItems = [
@@ -375,10 +379,12 @@ export function Dashboard() {
   const students = useQuery(api.students.getAllStudents, {});
   const teachers = useQuery(api.teachers.getAllTeachers);
   const units = useQuery(api.unities.getAllUnities);
-  const month = academyToday().slice(0, 7);
+  const month = useAcademyDay().slice(0, 7);
   const monthlyPresence = useQuery(api.enrollments.getMonthlyPresence, {
     month,
   });
+  const mostAttendedClass = monthlyPresence?.mostAttendedClass;
+  const popularClassTypes = monthlyPresence?.popularClassTypes ?? [];
   const monthLabel = new Date(`${month}-01T12:00:00Z`).toLocaleDateString(
     "pt-BR",
     { month: "long", year: "numeric" },
@@ -657,6 +663,70 @@ export function Dashboard() {
                     : "confirmações de alunos sem validação da equipe"}
                 </small>
               </div>
+            </section>
+            <section className="panel monthly-class-panel">
+              <header>
+                <h2>Aula com mais alunos presentes</h2>
+              </header>
+              <p className="monthly-presence-month">{monthLabel}</p>
+              {monthlyPresence === undefined ? (
+                <p className="empty-copy" role="status">
+                  Carregando presenças...
+                </p>
+              ) : mostAttendedClass ? (
+                <>
+                  {mostAttendedClass.classId ? (
+                    <Link
+                      className="teacher-history-link"
+                      href={`/aulas/${mostAttendedClass.classId}?sessao=${mostAttendedClass.sessionId}`}
+                    >
+                      <strong>{mostAttendedClass.title}</strong>
+                    </Link>
+                  ) : (
+                    <strong>{mostAttendedClass.title}</strong>
+                  )}
+                  <p className="empty-copy">
+                    {classDateTime.format(mostAttendedClass.startsAt)} ·{" "}
+                    {mostAttendedClass.presentCount}{" "}
+                    {mostAttendedClass.presentCount === 1
+                      ? "aluno presente"
+                      : "alunos presentes"}
+                  </p>
+                </>
+              ) : (
+                <p className="empty-copy">Nenhuma presença validada no mês.</p>
+              )}
+            </section>
+            <section className="panel monthly-class-panel">
+              <header>
+                <h2>Tipo de aula mais procurado</h2>
+              </header>
+              <p className="monthly-presence-month">{monthLabel}</p>
+              {monthlyPresence === undefined ? (
+                <p className="empty-copy" role="status">
+                  Carregando modalidades...
+                </p>
+              ) : popularClassTypes.length ? (
+                <>
+                  <strong>
+                    {popularClassTypes.length > 1 ? "Empate · " : ""}
+                    {popularClassTypes
+                      .map(({ type }) => (type === "NOGI" ? "NO-GI" : "GI"))
+                      .join(" e ")}
+                  </strong>
+                  <p className="empty-copy">
+                    {popularClassTypes[0].presentCount}{" "}
+                    {popularClassTypes[0].presentCount === 1
+                      ? "presença validada"
+                      : "presenças validadas"}
+                    {popularClassTypes.length > 1 ? " por modalidade" : ""}
+                  </p>
+                </>
+              ) : (
+                <p className="empty-copy">
+                  Nenhuma presença validada por modalidade.
+                </p>
+              )}
             </section>
             <MonthlyTeachingPanel
               month={month}

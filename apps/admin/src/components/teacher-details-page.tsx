@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AdminShell } from "@/components/dashboard";
 import { PortalImage } from "@/components/portal-image";
+import { useAcademyDay } from "@/hooks/use-academy-day";
 
 const pageSize = 12;
 const time = new Intl.DateTimeFormat("pt-BR", {
@@ -15,14 +16,27 @@ const time = new Intl.DateTimeFormat("pt-BR", {
   minute: "2-digit",
   timeZone: "America/Sao_Paulo",
 });
+const monthFormat = new Intl.DateTimeFormat("pt-BR", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function hoursLabel(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const remaining = minutes % 60;
+  return remaining ? `${hours} h ${remaining} min` : `${hours} h`;
+}
 
 export function TeacherDetailsPage({
   teacherId,
 }: {
   teacherId?: Id<"teachers">;
 }) {
+  const refreshMonth = useAcademyDay().slice(0, 7);
   const history = useQuery(api.classSessions.getTeacherClassHistory, {
     teacherId,
+    refreshMonth,
   });
   const [page, setPage] = useState(0);
   const teacher = history?.teacher;
@@ -76,6 +90,29 @@ export function TeacherDetailsPage({
                   .filter(Boolean)
                   .join(" · ")}
               </p>
+            </section>
+            <section
+              className="academy-card"
+              aria-labelledby="teaching-summary-heading"
+            >
+              <header>
+                <h2 id="teaching-summary-heading">Resumo do mês</h2>
+                <span className="monthly-presence-month">
+                  {monthFormat.format(
+                    new Date(`${history.monthly.month}-01T12:00:00Z`),
+                  )}
+                </span>
+              </header>
+              <div className="academy-stats">
+                <div>
+                  <span>Aulas ministradas</span>
+                  <strong>{history.monthly.classes}</strong>
+                </div>
+                <div>
+                  <span>Horas ministradas</span>
+                  <strong>{hoursLabel(history.monthly.minutes)}</strong>
+                </div>
+              </div>
             </section>
             <section
               className="academy-card student-billing"

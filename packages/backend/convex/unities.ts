@@ -1,9 +1,10 @@
-import { assertAdminGymScope } from "./lib/auth";
 import { mutationGeneric as mutation, queryGeneric as query } from "convex/server";
 import { v } from "convex/values";
 
 import { formatUnityAddress, unityAddressValidator } from "./lib/validators";
-import { getAccessibleGymIds, requireAdmin } from "./lib/auth";
+import { assertAdminGymScope, getAccessibleGymIds, requireAcademyUnitAdmin, requireAdmin } from "./lib/auth";
+import { mutation as typedMutation } from "./_generated/server";
+import { assertPaymentAmount, unitPlanPricesValidator } from "./lib/studentPlans";
 
 export const createUnity = mutation({
   args: {
@@ -60,6 +61,23 @@ export const updateUnity = mutation({
 
     return unityId;
   }
+});
+
+export const setStudentPlanPrices = typedMutation({
+  args: {
+    gymId: v.id("gyms"),
+    unityId: v.id("unities"),
+    prices: unitPlanPricesValidator,
+  },
+  handler: async (ctx, { gymId, unityId, prices }) => {
+    await requireAcademyUnitAdmin(ctx, gymId, unityId);
+    const amounts = Object.values(prices);
+    amounts.forEach(assertPaymentAmount);
+    await ctx.db.patch(unityId, {
+      studentPlanPrices: amounts.some(amount => amount !== undefined) ? prices : undefined,
+      updatedAt: Date.now(),
+    });
+  },
 });
 
 export const getUnityById = query({

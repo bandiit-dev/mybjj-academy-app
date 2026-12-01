@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AdminShell } from "@/components/dashboard";
 import { useAcademyDay } from "@/hooks/use-academy-day";
+import { formatBrl } from "@/utils/currency";
 
 type PaymentRow = FunctionReturnType<
   typeof api.studentPlans.getAcademyPaymentOverview
@@ -33,6 +34,35 @@ const summary = [
   { status: "pending", label: "Pendentes" },
   { status: "paid", label: "Pagos" },
 ] as const;
+
+const financialCards = [
+  { key: "received", label: "Total recebido no mês" },
+  { key: "pending", label: "Total em aberto" },
+  { key: "overdue", label: "Total em atraso" },
+] as const;
+
+function summarizeFinances(rows: PaymentRow[]) {
+  const totals = {
+    received: { amountCents: 0, knownAmounts: 0, missingAmounts: 0 },
+    pending: { amountCents: 0, knownAmounts: 0, missingAmounts: 0 },
+    overdue: { amountCents: 0, knownAmounts: 0, missingAmounts: 0 },
+  };
+  for (const row of rows) {
+    totals.received.amountCents += row.received.amountCents;
+    totals.received.knownAmounts += row.received.knownAmounts;
+    totals.received.missingAmounts += row.received.missingAmounts;
+
+    if (row.status === "pending" || row.status === "overdue") {
+      const total = totals[row.status];
+      if (row.amountCents === null) total.missingAmounts++;
+      else {
+        total.amountCents += row.amountCents;
+        total.knownAmounts++;
+      }
+    }
+  }
+  return totals;
+}
 
 const statusOrder = ["overdue", "pending", "paid", "upcoming", "inactive"];
 const pageSize = 20;
@@ -84,6 +114,7 @@ export function AcademyPaymentsPage() {
 
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, pageCount - 1);
+  const finances = summarizeFinances(unitRows);
   const month = monthLabel.format(
     new Date(`${data?.today ?? refreshDay}T12:00:00Z`),
   );
@@ -91,6 +122,40 @@ export function AcademyPaymentsPage() {
   return (
     <AdminShell title="Gestão de mensalidades" breadcrumb="Mensalidades">
       <main className="students-content">
+        <section aria-labelledby="payments-finances">
+          <h2 id="payments-finances" className="payment-month-heading">
+            Resumo financeiro de {month}
+          </h2>
+          <div className="metrics-grid">
+            {financialCards.map(({ key, label }) => {
+              const { amountCents, knownAmounts, missingAmounts } =
+                finances[key];
+              return (
+                <div className="metric-card" key={key}>
+                  <div className="metric-heading">
+                    <span>{label}</span>
+                  </div>
+                  <div className="metric-value">
+                    <strong>
+                      {data && (knownAmounts > 0 || missingAmounts === 0)
+                        ? formatBrl(amountCents)
+                        : "—"}
+                    </strong>
+                  </div>
+                  {missingAmounts > 0 && (
+                    <p className="payment-finance-note">
+                      {missingAmounts}{" "}
+                      {missingAmounts === 1
+                        ? "registro sem valor"
+                        : "registros sem valor"}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
         <section aria-labelledby="payments-summary">
           <h2 id="payments-summary" className="payment-month-heading">
             Situação em {month}
@@ -187,6 +252,7 @@ export function AcademyPaymentsPage() {
                       <th scope="col">Plano / período</th>
                       <th scope="col">Vencimento</th>
                       <th scope="col">Situação</th>
+                      <th scope="col">Valor</th>
                       <th scope="col">Pagamento</th>
                       <th scope="col">Lembrete por e-mail</th>
                       <th scope="col">Ações</th>
@@ -227,6 +293,11 @@ export function AcademyPaymentsPage() {
                             >
                               {statuses[row.status].label}
                             </span>
+                          </td>
+                          <td>
+                            {row.amountCents === null
+                              ? "—"
+                              : formatBrl(row.amountCents)}
                           </td>
                           <td>{dateLabel(row.paidOn)}</td>
                           <td>

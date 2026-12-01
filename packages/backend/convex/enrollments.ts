@@ -1,4 +1,4 @@
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { ConvexError, v } from "convex/values";
 
 import { mutation, query, type MutationCtx } from "./_generated/server";
@@ -10,6 +10,7 @@ import {
 } from "./lib/auth";
 import { addPlanMonths } from "./lib/studentPlans";
 import { toIsoDate } from "./lib/validators";
+import { classTitle } from "./classes";
 
 const enrollmentStatusValidator = v.union(v.literal("Confirmed"), v.literal("Cancelled"));
 
@@ -205,46 +206,151 @@ export const getSessionRoster = query({
 
 export const getMonthlyPresence = query({
   args: { month: v.string() },
-  handler: async (ctx, {month}) => {
+  handler: async (ctx, { month }) => {
     const principal = await requireAdmin(ctx);
-    const gymIds = new Set([...(principal.teacher?.gymIds ?? []), ...(principal.student?.gymIds ?? [])]);
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("Invalid month. Expected YYYY-MM.");
+    const gymIds = new Set([
+      ...(principal.teacher?.gymIds ?? []),
+      ...(principal.student?.gymIds ?? []),
+    ]);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+      throw new Error("Invalid month. Expected YYYY-MM.");
     const start = `${month}-01`;
     const end = addPlanMonths(start, 1);
-    const sessions = (await ctx.db.query("classSessions")
-      .withIndex("by_sessionDate", q=>q.gte("sessionDate",start).lt("sessionDate",end)).collect())
-      .filter(session=>session.status!=="Cancelled" && session.gymIds.some(id=>gymIds.has(id)));
-    const groups = await Promise.all(sessions.map(async session => {
-      const [enrollments, attendance] = await Promise.all([
-        ctx.db.query("enrollments").withIndex("by_classSessionId", q => q.eq("classSessionId", session._id)).collect(),
-        ctx.db.query("attendance").withIndex("by_classSessionId", q => q.eq("classSessionId", session._id)).collect(),
-      ]);
-      const statuses = new Map<Id<"students">, "Confirmed" | "Present" | "Absent">();
-      for (const row of enrollments) {
-        if (row.status === "Confirmed") statuses.set(row.studentId, "Confirmed");
-      }
-      for (const row of attendance) statuses.set(row.studentId, row.status);
-      return { session, statuses };
-    }));
-    const studentIds = new Set(groups.flatMap(({ statuses }) => [...statuses.keys()]));
-    const students = new Map(await Promise.all([...studentIds].map(async id => [id, await ctx.db.get(id)] as const)));
+    const sessions = (
+      await ctx.db
+        .query("classSessions")
+        .withIndex("by_sessionDate", (q) =>
+          q.gte("sessionDate", start).lt("sessionDate", end),
+        )
+        .collect()
+    ).filter(
+      (session) =>
+        session.status !== "Cancelled" &&
+        session.gymIds.some((id) => gymIds.has(id)),
+    );
+    const groups = await Promise.all(
+      sessions.map(async (session) => {
+        const [enrollments, attendance] = await Promise.all([
+          ctx.db
+            .query("enrollments")
+            .withIndex("by_classSessionId", (q) =>
+              q.eq("classSessionId", session._id),
+            )
+            .collect(),
+          ctx.db
+            .query("attendance")
+            .withIndex("by_classSessionId", (q) =>
+              q.eq("classSessionId", session._id),
+            )
+            .collect(),
+        ]);
+        const statuses = new Map<
+          Id<"students">,
+          "Confirmed" | "Present" | "Absent"
+        >();
+        for (const row of enrollments) {
+          if (row.status === "Confirmed")
+            statuses.set(row.studentId, "Confirmed");
+        }
+        for (const row of attendance) statuses.set(row.studentId, row.status);
+        return { session, statuses };
+      }),
+    );
+    const studentIds = new Set(
+      groups.flatMap(({ statuses }) => [...statuses.keys()]),
+    );
+    const students = new Map(
+      await Promise.all(
+        [...studentIds].map(async (id) => [id, await ctx.db.get(id)] as const),
+      ),
+    );
     const presentStudents = new Set<Id<"students">>();
     let verifiedPresences = 0;
     let pendingConfirmations = 0;
+    const attendedSessions: {
+      session: Doc<"classSessions">;
+      presentCount: number;
+    }[] = [];
+    const now = Date.now();
 
     for (const { session, statuses } of groups) {
+      let presentCount = 0;
       for (const [studentId, status] of statuses) {
         if (status === "Absent") continue;
         const student = students.get(studentId);
-        if (!student?.gymIds.some(id => gymIds.has(id) && session.gymIds.includes(id))) continue;
+        if (
+          !student?.gymIds.some(
+            (id) => gymIds.has(id) && session.gymIds.includes(id),
+          )
+        )
+          continue;
         if (status === "Confirmed") {
           pendingConfirmations++;
         } else {
           verifiedPresences++;
           presentStudents.add(studentId);
+          presentCount++;
         }
       }
+      if (presentCount && session.startsAt <= now) {
+        attendedSessions.push({ session, presentCount });
+      }
     }
-    return { month, verifiedPresences, pendingConfirmations, studentCount: presentStudents.size };
-  }
+    const templates = new Map(
+      await Promise.all(
+        [
+          ...new Set(attendedSessions.map(({ session }) => session.classId)),
+        ].map(async (id) => {
+          const template = await ctx.db.get(id);
+          return [
+            id,
+            template?.gymIds.some((gymId) => gymIds.has(gymId))
+              ? template
+              : null,
+          ] as const;
+        }),
+      ),
+    );
+    const modalityCounts = new Map<Doc<"classes">["classType"], number>();
+    let mostAttended: (typeof attendedSessions)[number] | undefined;
+    for (const entry of attendedSessions) {
+      const { session, presentCount } = entry;
+      if (
+        !mostAttended ||
+        presentCount > mostAttended.presentCount ||
+        (presentCount === mostAttended.presentCount &&
+          session.startsAt > mostAttended.session.startsAt)
+      ) {
+        mostAttended = entry;
+      }
+      const type = templates.get(session.classId)?.classType;
+      if (type)
+        modalityCounts.set(
+          type,
+          (modalityCounts.get(type) ?? 0) + presentCount,
+        );
+    }
+    const maxModalityCount = Math.max(0, ...modalityCounts.values());
+    const bestTemplate =
+      mostAttended && templates.get(mostAttended.session.classId);
+    return {
+      month,
+      verifiedPresences,
+      pendingConfirmations,
+      studentCount: presentStudents.size,
+      mostAttendedClass: mostAttended
+        ? {
+            sessionId: mostAttended.session._id,
+            classId: bestTemplate?._id ?? null,
+            title: classTitle(bestTemplate),
+            startsAt: mostAttended.session.startsAt,
+            presentCount: mostAttended.presentCount,
+          }
+        : null,
+      popularClassTypes: [...modalityCounts]
+        .filter(([, count]) => count === maxModalityCount)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([type, presentCount]) => ({ type, presentCount })),
+    };
+  },
 });

@@ -924,6 +924,21 @@ select:focus-visible {
   font-size: 10px;
   font-weight: 600;
 }
+.academy-unit-price-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.academy-unit-price-form h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.academy-unit-price-form button {
+  justify-self: start;
+}
 .academy-leaders {
   display: flex;
   flex-direction: column;
@@ -2783,6 +2798,11 @@ select:focus-visible {
   margin: 0 0 12px;
   font-size: 16px;
 }
+.payment-finance-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
 .academy-payments-table {
   min-width: 880px;
 }
@@ -2917,6 +2937,21 @@ select:not([multiple]):is(:not([size]), [size="1"]) {
   margin: 6px 0 14px;
   color: var(--muted);
   font-size: 12px;
+}
+.monthly-class-panel {
+  display: grid;
+  gap: 8px;
+}
+.monthly-class-panel .monthly-presence-month,
+.academy-card > header > .monthly-presence-month {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: capitalize;
+}
+.monthly-class-panel > strong,
+.monthly-class-panel > a {
+  font-size: 14px;
 }
 .monthly-teaching-list {
   margin: 0;

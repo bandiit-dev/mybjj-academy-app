@@ -886,7 +886,7 @@ function wasTaught(
 }
 
 export const getTeacherClassHistory = query({
-  args: { teacherId: v.optional(v.id("teachers")) },
+  args: { teacherId: v.optional(v.id("teachers")), refreshMonth: v.optional(v.string()) },
   handler: async (ctx, { teacherId }) => {
     const staff = await getClassStaff(ctx);
     const targetId = teacherId ?? staff.teacher?._id;
@@ -905,6 +905,7 @@ export const getTeacherClassHistory = query({
       .withIndex("by_ledByTeacherId", (q) => q.eq("ledByTeacherId", targetId))
       .collect();
     const today = academyToday();
+    const month = today.slice(0, 7);
     const sessions = (
       await Promise.all(logs.map((log) => ctx.db.get(log.sessionId)))
     )
@@ -931,6 +932,11 @@ export const getTeacherClassHistory = query({
     ]);
     const templatesById = new Map(templates);
     const unitsById = new Map(units);
+    const monthlySessions = sessions.filter(session => session.sessionDate.startsWith(month));
+    const monthlyMinutes = Math.round(monthlySessions.reduce(
+      (total, session) => total + Math.max(0, session.endsAt - session.startsAt),
+      0,
+    ) / 60_000);
     const classes = sessions.map((session) => {
       const template = templatesById.get(session.classId);
       const visibleTemplate =
@@ -962,6 +968,7 @@ export const getTeacherClassHistory = query({
         role: teacher.role,
       },
       classes,
+      monthly: { month, classes: monthlySessions.length, minutes: monthlyMinutes },
     };
   },
 });

@@ -3,9 +3,86 @@
 import { AcademySubscriptionTile } from "./portal-subscription";
 import { PortalImage } from "@/components/portal-image";
 import { api } from "@mybjj/backend/convex/_generated/api";
-import { useQuery } from "convex/react";
+import type { Doc, Id } from "@mybjj/backend/convex/_generated/dataModel";
+import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import { toast } from "react-toastify";
 import { AdminShell } from "@/components/dashboard";
+import { brlInputValue, readBrlCents } from "@/utils/currency";
+
+const priceFields = [
+  { type: "Mensal", label: "Mensalidade" },
+  { type: "Semestral", label: "Semestralidade" },
+  { type: "Anual", label: "Anuidade" },
+] as const;
+
+function UnitPlanPricesForm({
+  unit,
+  gymId,
+}: {
+  unit: Doc<"unities">;
+  gymId: Id<"gyms">;
+}) {
+  const save = useMutation(api.unities.setStudentPlanPrices);
+  const [saving, setSaving] = useState(false);
+  const name = unit.name || unit.address;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const readPrice = (type: string) =>
+      readBrlCents(String(data.get(type) ?? ""));
+    setSaving(true);
+    try {
+      await save({
+        gymId,
+        unityId: unit._id,
+        prices: {
+          Mensal: readPrice("Mensal"),
+          Semestral: readPrice("Semestral"),
+          Anual: readPrice("Anual"),
+        },
+      });
+      toast.success("Valores da unidade salvos.");
+    } catch (cause) {
+      toast.error(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível salvar os valores.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form
+      className="academy-unit-price-form"
+      aria-label={`Valores de ${name}`}
+      onSubmit={submit}
+    >
+      <h3>{name}</h3>
+      <div className="form-grid three">
+        {priceFields.map(({ type, label }) => (
+          <label className="management-field" key={type}>
+            <span>{label} (R$)</span>
+            <input
+              name={type}
+              inputMode="decimal"
+              placeholder="Não definido"
+              defaultValue={brlInputValue(unit.studentPlanPrices?.[type])}
+              disabled={saving}
+            />
+          </label>
+        ))}
+      </div>
+      <button className="button secondary" type="submit" disabled={saving}>
+        {saving ? "Salvando..." : "Salvar valores"}
+      </button>
+    </form>
+  );
+}
 
 function Card({
   title,
@@ -31,7 +108,9 @@ export function AcademySettingsPage() {
   const units = useQuery(api.unities.getAllUnities);
   const teachers = useQuery(api.teachers.getAllTeachers);
   const gym = gyms?.[0];
-  const gymUnits = (units ?? []).filter((x) => x.gymId === gym?._id);
+  const gymUnits: Doc<"unities">[] = (units ?? []).filter(
+    (x) => x.gymId === gym?._id,
+  );
   const gymTeachers = (teachers ?? []).filter((x) =>
     gym?.teacherIds.includes(x._id),
   );
@@ -119,6 +198,29 @@ export function AcademySettingsPage() {
                   <p className="empty-copy">Nenhuma unidade cadastrada.</p>
                 )}
               </div>
+            </Card>
+            <Card title="Valores dos planos por unidade">
+              <p className="account-access-help">
+                Defina o valor integral de cada período. Esses valores são
+                usados quando o aluno não tem um valor individual.
+              </p>
+              {units === undefined ? (
+                <p className="empty-copy" role="status">
+                  Carregando unidades...
+                </p>
+              ) : gymUnits.length ? (
+                gymUnits.map((unit) => (
+                  <UnitPlanPricesForm
+                    key={`${unit._id}:${priceFields.map(({ type }) => unit.studentPlanPrices?.[type]).join(",")}`}
+                    unit={unit}
+                    gymId={gym._id}
+                  />
+                ))
+              ) : (
+                <p className="empty-copy">
+                  Cadastre uma unidade para definir os valores.
+                </p>
+              )}
             </Card>
             <Card title="Equipe e Liderança">
               <div className="academy-fields">

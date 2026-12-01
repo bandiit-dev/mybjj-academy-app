@@ -887,6 +887,7 @@ test("teacher history and monthly totals count only completed sessions for the r
     ["monday", "previous-month"],
   );
   assert.deepEqual(teacherHistory.classes[0].units, ["Centro"]);
+  assert.deepEqual(teacherHistory.monthly, { month: "2026-11", classes: 1, minutes: 75 });
   assert.equal(
     await handler(getTeacherClassHistory)(ctx, { teacherId: "other-teacher" }),
     null,

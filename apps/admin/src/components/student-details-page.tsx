@@ -16,6 +16,7 @@ import { AdminShell } from "@/components/dashboard";
 import { PortalImage } from "@/components/portal-image";
 import { StudentGraduation } from "@/components/student-graduation";
 import { useAcademyDay } from "@/hooks/use-academy-day";
+import { brlInputValue, readBrlCents } from "@/utils/currency";
 
 const dateLabel = (date?: string) =>
   date ? date.split("-").reverse().join("/") : "—";
@@ -30,6 +31,7 @@ type PaymentPeriod = {
   periodEnd: string;
   paid: boolean;
   paidOn: string;
+  amountCents?: number;
   notes: string;
   updatedAt: number;
   dueDate: string | null;
@@ -48,6 +50,7 @@ function PaymentRow({
 }) {
   const save = useMutation(api.studentPlans.setPayment);
   const [paidOn, setPaidOn] = useState(period.paidOn || today);
+  const [amount, setAmount] = useState(brlInputValue(period.amountCents));
   const [notes, setNotes] = useState(period.notes);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +66,7 @@ function PaymentRow({
         periodEnd: period.periodEnd,
         paid,
         paidOn: paid ? paidOn : undefined,
+        amountCents: paid ? readBrlCents(amount) : undefined,
         notes,
       });
     } catch (cause) {
@@ -106,6 +110,21 @@ function PaymentRow({
             max={today}
             disabled={busy}
             onChange={(event) => setPaidOn(event.target.value)}
+          />
+        </label>
+      </td>
+      <td>
+        <label className="management-field">
+          <span className="sr-only">
+            Valor recebido no período iniciado em{" "}
+            {dateLabel(period.periodStart)}
+          </span>
+          <input
+            inputMode="decimal"
+            value={amount}
+            placeholder="Valor recebido"
+            disabled={busy}
+            onChange={(event) => setAmount(event.target.value)}
           />
         </label>
       </td>
@@ -211,6 +230,7 @@ function StudentBilling({ studentId }: { studentId: Id<"students"> }) {
               <th>Plano / período</th>
               <th>Situação</th>
               <th>Data do pagamento</th>
+              <th>Valor (R$)</th>
               <th>Observação</th>
               <th>Ações</th>
             </tr>
@@ -220,7 +240,7 @@ function StudentBilling({ studentId }: { studentId: Id<"students"> }) {
               .slice(currentPage * 12, (currentPage + 1) * 12)
               .map((period) => (
                 <PaymentRow
-                  key={`${paymentKey(period)}:${period.updatedAt}`}
+                  key={`${paymentKey(period)}:${period.updatedAt}:${period.amountCents ?? ""}`}
                   studentId={studentId}
                   period={period}
                   today={data.today}

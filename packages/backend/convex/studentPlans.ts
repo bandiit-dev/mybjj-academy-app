@@ -1,11 +1,24 @@
 import { v } from "convex/values";
-import { internalMutation, mutation, query } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
 import { withProtectedStudentPhoto } from "./lib/studentPhotos";
 import {
-  academyToday, academyStudentDueDay, assertActiveStudentCapacity, assertPlanDate, currentPlanPeriod, getStudentPlan, isPlanPeriod, monthlyPaymentDueDate, paymentKey,
-  planTypeValidator, requireStudentPlanAdmin, scheduledPlanPeriods
+  academyToday, academyStudentDueDay, assertActiveStudentCapacity, assertPaymentAmount, assertPlanDate, currentPlanPeriod, getStudentPlan, isPlanPeriod, monthlyPaymentDueDate, paymentKey,
+  planTypeValidator, requireStudentPlanAdmin, scheduledPlanPeriods, studentPlanAmount
 } from "./lib/studentPlans";
+
+async function loadStudentBillingUnit(
+  ctx: QueryCtx,
+  student: Doc<"students">,
+  gymId: Id<"gyms"> | undefined,
+) {
+  if (!gymId) return;
+  for (const unityId of student.unityIds) {
+    const unit = await ctx.db.get(unityId);
+    if (unit?.gymId === gymId) return unit;
+  }
+}
 
 export const getAcademyPaymentOverview = query({
   args: { refreshDay: v.string() },
@@ -21,15 +34,30 @@ export const getAcademyPaymentOverview = query({
       academyStudentDueDay(ctx, gymId),
     ]);
     const academyUnits = units.map(unit => ({ id: unit._id, name: unit.name || unit.address }));
-    const unitIds = new Set(academyUnits.map(unit => unit.id));
+    const unitsById = new Map(units.map(unit => [unit._id, unit]));
     const academyStudents = students.filter(student => student.gymIds.includes(gymId));
+    const monthStart = `${today.slice(0, 7)}-01`;
     const rows = await Promise.all(academyStudents.map(async student => {
       const plan = getStudentPlan(student, today);
+      const monthlyPayments = await ctx.db.query("studentPayments")
+        .withIndex("by_studentId_paidOn", q => q.eq("studentId", student._id)
+          .gte("paidOn", monthStart).lte("paidOn", today))
+        .collect();
+      const received = { amountCents: 0, knownAmounts: 0, missingAmounts: 0 };
+      for (const payment of monthlyPayments) {
+        if (!payment.paid) continue;
+        if (payment.amountCents === undefined) received.missingAmounts++;
+        else {
+          received.amountCents += payment.amountCents;
+          received.knownAmounts++;
+        }
+      }
       const profile = {
         id: student._id,
         name: student.name,
-        unitIds: student.unityIds.filter(id => unitIds.has(id)),
+        unitIds: student.unityIds.filter(id => unitsById.has(id)),
         planType: plan.type,
+        received,
       };
       if (plan.startDate > today) {
         return {
@@ -38,6 +66,7 @@ export const getAcademyPaymentOverview = query({
           period: null,
           dueDate: null,
           paidOn: null,
+          amountCents: null,
           reminder: null,
         };
       }
@@ -67,6 +96,9 @@ export const getAcademyPaymentOverview = query({
         period,
         dueDate,
         paidOn: payment?.paid ? payment.paidOn ?? null : null,
+        amountCents: payment?.paid
+          ? payment.amountCents ?? null
+          : studentPlanAmount(plan, unitsById.get(profile.unitIds[0])?.studentPlanPrices) ?? null,
         reminder: reminder ? {
           status: reminder.sentAt !== undefined ? "sent" as const
             : reminder.failedAt !== undefined ? "failed" as const
@@ -85,16 +117,20 @@ export const getStudentBilling = query({
     const {student, principal} = await requireStudentPlanAdmin(ctx, studentId);
     const today = academyToday();
     const plan = getStudentPlan(student, today);
-    const [records, dueDay] = await Promise.all([
+    const gymId = principal.teacher?.gymIds[0] ?? principal.student?.gymIds[0];
+    const [records, dueDay, unit] = await Promise.all([
       ctx.db.query("studentPayments").withIndex("by_studentId", q => q.eq("studentId", studentId)).collect(),
-      academyStudentDueDay(ctx, principal.teacher?.gymIds[0] ?? principal.student?.gymIds[0]),
+      academyStudentDueDay(ctx, gymId),
+      loadStudentBillingUnit(ctx, student, gymId),
     ]);
+    const amountCents = studentPlanAmount(plan, unit?.studentPlanPrices);
     const periods = new Map(scheduledPlanPeriods(plan, today).map(period => [paymentKey(period), {
-      ...period, paid: false, paidOn: "", notes: "", recordedBy: "", updatedAt: 0
+      ...period, paid: false, paidOn: "", amountCents, notes: "", recordedBy: "", updatedAt: 0
     }]));
     for (const record of records) periods.set(paymentKey(record), {
       planType: record.planType, periodStart: record.periodStart, periodEnd: record.periodEnd,
       paid: record.paid, paidOn: record.paidOn ?? "", notes: record.notes,
+      amountCents: record.amountCents ?? (!record.paid ? periods.get(paymentKey(record))?.amountCents : undefined),
       recordedBy: record.recordedBy, updatedAt: record.updatedAt
     });
     return {
@@ -123,16 +159,18 @@ export const setPayment = mutation({
   args: {
     studentId: v.id("students"), planType: planTypeValidator,
     periodStart: v.string(), periodEnd: v.string(), paid: v.boolean(),
-    paidOn: v.optional(v.string()), notes: v.optional(v.string())
+    paidOn: v.optional(v.string()), notes: v.optional(v.string()), amountCents: v.optional(v.number())
   },
   handler: async (ctx, args) => {
     const {student, principal} = await requireStudentPlanAdmin(ctx, args.studentId);
     assertPlanDate(args.periodStart); assertPlanDate(args.periodEnd);
+    assertPaymentAmount(args.amountCents);
     const existing = await ctx.db.query("studentPayments").withIndex("by_period", q => q
       .eq("studentId", args.studentId).eq("planType", args.planType)
       .eq("periodStart", args.periodStart).eq("periodEnd", args.periodEnd)).unique();
     const plan = getStudentPlan(student);
-    if (!existing && (plan.type !== args.planType || !isPlanPeriod(plan, args.periodStart, args.periodEnd))) {
+    const belongsToPlan = plan.type === args.planType && isPlanPeriod(plan, args.periodStart, args.periodEnd);
+    if (!existing && !belongsToPlan) {
       throw new Error("O plano foi alterado. Atualize a página antes de registrar o pagamento.");
     }
     const paidOn = args.paid ? (args.paidOn || academyToday()) : undefined;
@@ -143,9 +181,15 @@ export const setPayment = mutation({
     const notes = (args.notes ?? "").trim();
     if (notes.length > 2000) throw new Error("A observação deve ter até 2000 caracteres.");
     const now = Date.now();
+    let amountCents = args.paid ? args.amountCents ?? existing?.amountCents : undefined;
+    if (args.paid && amountCents === undefined && !existing?.paid && belongsToPlan) {
+      const gymId = principal.teacher?.gymIds[0] ?? principal.student?.gymIds[0];
+      const unit = await loadStudentBillingUnit(ctx, student, gymId);
+      amountCents = studentPlanAmount(plan, unit?.studentPlanPrices);
+    }
     const record = {
       studentId: args.studentId, planType: args.planType, periodStart: args.periodStart, periodEnd: args.periodEnd,
-      paid: args.paid, paidOn, notes, recordedBy: principal.identity.subject, updatedAt: now
+      paid: args.paid, paidOn, amountCents, notes, recordedBy: principal.identity.subject, updatedAt: now
     };
     // Payment records never change activation; the academy manager controls it.
     if (existing) { await ctx.db.patch(existing._id, record); return existing._id; }

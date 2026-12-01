@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { getAcademyPaymentOverview, getStudentBilling, initializeExistingPlans, setPayment, setPlanActive } from "../convex/studentPlans";
 import { getAllStudents, updateStudent } from "../convex/students";
 import { updateGym } from "../convex/gyms";
+import { setStudentPlanPrices } from "../convex/unities";
 import { claim, finish, queuePage } from "../convex/monthlyReminders";
 import { send } from "../convex/monthlyReminderEmails";
 import { getFunctionName } from "convex/server";
@@ -16,7 +17,7 @@ function context({admin = true, authenticated = true, otherAcademy = false} = {}
     billingAccounts: [{_id:"billing_1",gymId:"gym_1",status:"active",priceId:"price_test",paidThrough:Date.UTC(2199,0,1)}],
     gyms: [{_id:"gym_1"}, {_id:"gym_2"}],
     teachers: admin ? [{_id:"teacher_1",clerkUserId:"owner",userType:"Admin",gymIds:["gym_1"]}] : [],
-    students: [{_id:"student_1",clerkUserId:"student_user",gymIds:[otherAcademy?"gym_2":"gym_1"],plan:{...monthly},userType:"Normal"}],
+    students: [{_id:"student_1",clerkUserId:"student_user",gymIds:[otherAcademy?"gym_2":"gym_1"],unityIds:[],plan:{...monthly},userType:"Normal"}],
     academySelections: [], unities: [], studentPayments: [], monthlyPaymentReminders: []
   };
   const db = {
@@ -25,7 +26,11 @@ function context({admin = true, authenticated = true, otherAcademy = false} = {}
       let rows = tables[table];
       const chain = {
         withIndex(_name: string, apply: any) {
-          const index = {eq(field: string, value: any) {rows=rows.filter(row=>row[field]===value);return index;}};
+          const index = {
+            eq(field: string, value: any) { rows = rows.filter(row => row[field] === value); return index; },
+            gte(field: string, value: string) { rows = rows.filter(row => row[field] >= value); return index; },
+            lte(field: string, value: string) { rows = rows.filter(row => row[field] <= value); return index; },
+          };
           apply(index);return chain;
         },
         collect: async ()=>rows,
@@ -322,4 +327,94 @@ test("the academy payment overview requires administrative access", async () => 
   ctx.tables.teachers.push({clerkUserId: "student_user", userType: "Normal", gymIds: ["gym_1"]});
   await assert.rejects(handler(getAcademyPaymentOverview)(ctx, args), /admin role required/);
   await assert.rejects(handler(getAcademyPaymentOverview)(context({authenticated: false}), args), /Unauthorized/);
+});
+
+test("monthly receipts follow the actual payment date and preserve the original amounts", async t => {
+  t.mock.method(Date, "now", () => Date.parse("2024-03-21T15:00:00Z"));
+  const ctx = context();
+  const student = ctx.tables.students[0];
+  student.unityIds = [];
+  student.plan.amountCents = 12000;
+  ctx.tables.gyms[0].studentPaymentDueDay = 20;
+  const save = handler(setPayment);
+
+  await save(ctx, { ...payment, paidOn: "2024-02-29", amountCents: 10000 });
+  const latePayment = { ...payment, ...periodAt(monthly, 1), paidOn: "2024-03-01" };
+  await save(ctx, latePayment);
+  student.plan.amountCents = 15000;
+  await save(ctx, { ...latePayment, notes: "Nota atualizada" });
+  ctx.tables.studentPayments.push({
+    studentId: "student_1",
+    ...periodAt(monthly, 3),
+    paid: true,
+    paidOn: "2024-03-15",
+  });
+
+  const overview = async () =>
+    (await handler(getAcademyPaymentOverview)(ctx, { refreshDay: academyToday() })).rows[0];
+  const row = await overview();
+  assert.equal(row.status, "overdue");
+  assert.equal(row.amountCents, 15000);
+  assert.deepEqual(row.received, { amountCents: 12000, knownAmounts: 1, missingAmounts: 1 });
+  student.plan.isActive = false;
+  assert.deepEqual((await overview()).received, row.received);
+  await save(ctx, { ...latePayment, paid: false });
+  assert.deepEqual((await overview()).received, { amountCents: 0, knownAmounts: 0, missingAmounts: 1 });
+});
+
+test("administrators manage only their units' plan prices and may clear them", async () => {
+  const ctx = context();
+  ctx.tables.unities.push(
+    { _id: "unit_1", gymId: "gym_1" },
+    { _id: "unit_2", gymId: "gym_2" },
+  );
+  const save = handler(setStudentPlanPrices);
+  const args = { gymId: "gym_1", unityId: "unit_1" };
+  const prices = { Mensal: 10000, Semestral: 55000, Anual: 100000 };
+  await assert.rejects(save(ctx, { ...args, unityId: "unit_2", prices }), /does not belong/);
+  await assert.rejects(save(ctx, { ...args, prices: { Mensal: -1 } }), /valor válido/);
+  await assert.rejects(save(context({ admin: false }), { ...args, prices }), /admin role required/);
+  await save(ctx, { ...args, prices });
+  assert.deepEqual(ctx.tables.unities[0].studentPlanPrices, prices);
+  await save(ctx, { ...args, prices: {} });
+  assert.equal(ctx.tables.unities[0].studentPlanPrices, undefined);
+});
+
+test("billing uses the unit rate for each plan unless the student has an individual rate", async t => {
+  t.mock.method(Date, "now", () => Date.parse("2024-02-21T15:00:00Z"));
+  const ctx = context();
+  const student = ctx.tables.students[0];
+  student.unityIds = ["outside", "unit_1", "unit_2"];
+  ctx.tables.unities.push(
+    { _id: "outside", gymId: "gym_2", studentPlanPrices: { Mensal: 1 } },
+    { _id: "unit_1", gymId: "gym_1", studentPlanPrices: { Mensal: 10000, Semestral: 55000, Anual: 100000 } },
+    { _id: "unit_2", gymId: "gym_1", studentPlanPrices: { Mensal: 2 } },
+  );
+  const overview = async () =>
+    (await handler(getAcademyPaymentOverview)(ctx, { refreshDay: academyToday() })).rows[0];
+  const firstPeriod = async () =>
+    (await handler(getStudentBilling)(ctx, { studentId: student._id })).periods
+      .find((period: typeof payment) => period.periodStart === monthly.startDate);
+
+  for (const [type, cents] of [["Semestral", 55000], ["Anual", 100000], ["Mensal", 10000]]) {
+    student.plan.type = type;
+    assert.equal((await overview()).amountCents, cents);
+    assert.equal((await firstPeriod()).amountCents, cents);
+  }
+
+  student.plan.amountCents = 0;
+  assert.equal((await overview()).amountCents, 0);
+  assert.equal((await firstPeriod()).amountCents, 0);
+  delete student.plan.amountCents;
+
+  await handler(setPayment)(ctx, payment);
+  assert.equal(ctx.tables.studentPayments[0].amountCents, 10000);
+  ctx.tables.unities[1].studentPlanPrices.Mensal = 13000;
+  assert.equal((await overview()).amountCents, 10000);
+  assert.equal((await firstPeriod()).amountCents, 10000);
+  assert.equal((await overview()).received.amountCents, 10000);
+
+  await handler(setPayment)(ctx, { ...payment, paid: false });
+  assert.equal((await overview()).amountCents, 13000);
+  assert.equal((await firstPeriod()).amountCents, 13000);
 });

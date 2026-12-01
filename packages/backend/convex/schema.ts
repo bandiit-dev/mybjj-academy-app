@@ -1,6 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { beltValidator, teacherClassTypeValidator, unityAddressValidator } from "./lib/validators";
-import { planTypeValidator, studentPlanValidator } from "./lib/studentPlans";
+import { planTypeValidator, studentPlanValidator, unitPlanPricesValidator } from "./lib/studentPlans";
 import { v } from "convex/values";
 import { privacyRequestKind, privacyRequestStatus, privacyRequestOutcome, retentionCategory, retentionDisposition, retentionRuleStatus } from "./lib/privacy";
 
@@ -142,6 +142,7 @@ export default defineSchema({
     phone: v.optional(v.string()),
     address: v.string(),
     addressDetails: v.optional(unityAddressValidator),
+    studentPlanPrices: v.optional(unitPlanPricesValidator),
     gymId: v.union(v.id("gyms"), v.null()),
     createdAt: v.number(),
     updatedAt: v.number()
@@ -231,9 +232,11 @@ export default defineSchema({
   studentPayments: defineTable({
     studentId: v.id("students"), planType: planTypeValidator,
     periodStart: v.string(), periodEnd: v.string(), paid: v.boolean(),
-    paidOn: v.optional(v.string()), notes: v.string(), recordedBy: v.string(),
+    paidOn: v.optional(v.string()), amountCents: v.optional(v.number()),
+    notes: v.string(), recordedBy: v.string(),
     createdAt: v.number(), updatedAt: v.number()
   }).index("by_studentId", ["studentId"])
+    .index("by_studentId_paidOn", ["studentId", "paidOn"])
     .index("by_period", ["studentId", "planType", "periodStart", "periodEnd"]),
 
   monthlyPaymentReminders: defineTable({

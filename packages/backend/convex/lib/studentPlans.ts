@@ -8,8 +8,24 @@ import { withProtectedStudentPhoto } from "./studentPhotos";
 export const PLAN_MONTHS = { Mensal: 1, Semestral: 6, Anual: 12 } as const;
 export type PlanType = keyof typeof PLAN_MONTHS;
 export const planTypeValidator = v.union(v.literal("Mensal"), v.literal("Semestral"), v.literal("Anual"));
-export const studentPlanValidator = v.object({ type: planTypeValidator, startDate: v.string(), isActive: v.boolean() });
+export const unitPlanPricesValidator = v.object({
+  Mensal: v.optional(v.number()),
+  Semestral: v.optional(v.number()),
+  Anual: v.optional(v.number()),
+});
+export type UnitPlanPrices = Infer<typeof unitPlanPricesValidator>;
+
+export const studentPlanValidator = v.object({
+  type: planTypeValidator,
+  startDate: v.string(),
+  isActive: v.boolean(),
+  amountCents: v.optional(v.number()),
+});
 export type StudentPlan = Infer<typeof studentPlanValidator>;
+
+export function studentPlanAmount(plan: StudentPlan, unitPrices?: UnitPlanPrices) {
+  return plan.amountCents ?? unitPrices?.[plan.type];
+}
 
 // Academy dates use Brasília time. Billing periods are date-only, never timestamps.
 export function academyToday(now = Date.now()) {
@@ -26,7 +42,14 @@ export function assertPlanDate(value: string) {
 
 export function validateStudentPlan(plan: StudentPlan) {
   assertPlanDate(plan.startDate);
+  assertPaymentAmount(plan.amountCents);
   return plan;
+}
+
+export function assertPaymentAmount(amountCents?: number) {
+  if (amountCents !== undefined && (!Number.isSafeInteger(amountCents) || amountCents < 0)) {
+    throw new ConvexError("Informe um valor válido em reais.");
+  }
 }
 
 export function getStudentPlan(student: { plan?: StudentPlan }, today = academyToday()): StudentPlan {
