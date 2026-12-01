@@ -156,6 +156,21 @@ Behavior:
 
 ## Demo Seed (Test Data + Test Profiles)
 
+For a fuller local portal demo, run `pnpm --filter @mybjj/backend seed:dev`.
+It uses the development deployment in `packages/backend/.env.local` and the
+development Clerk keys in `apps/admin/.env` or `apps/admin/.env.local`.
+Set `SEED_SECRET` on that Convex deployment before running the command.
+
+The command creates a separate **Academia Tatame Demo** with 65 students,
+3 units, 5 instructors, recurring classes, session logs, attendance, payment
+history and graduation records. It creates Clerk development accounts for an
+administrator, a guardian with three dependent profiles, and an independent
+student. Sign in at `http://localhost:3000` using the credentials generated in
+`packages/backend/.env.seed.local`. A repeated run reuses the academy and its
+existing records. It refreshes the simulated subscription without using Stripe.
+To reset the three demo logins, run
+`pnpm --filter @mybjj/backend seed:dev --reset-password`.
+
 Convex includes an idempotent seed mutation at:
 
 - `packages/backend/convex/seeds.ts` (`seedDemoData`)

@@ -8,6 +8,7 @@
     "build": "echo 'Convex functions are built by Convex runtime'",
     "codegen": "convex codegen",
     "seed:demo": "convex run seeds:seedDemoData",
+    "seed:dev": "node scripts/seed-dev.mjs",
     "lint": "echo 'No lint configured for backend'",
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "test": "node --experimental-strip-types --loader ./tests/resolve-typescript.mjs --test tests/*.test.ts"

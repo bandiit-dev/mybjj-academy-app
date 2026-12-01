@@ -2,7 +2,14 @@ import { v } from "convex/values";
 
 import type { Id } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
-import { toIsoDate } from "./lib/validators";
+import {
+  academyToday,
+  addPlanMonths,
+  periodAt,
+  PLAN_MONTHS,
+  type StudentPlan,
+} from "./lib/studentPlans";
+import { formatUnityAddress, toIsoDate, WEEK_DAYS, type Belt } from "./lib/validators";
 
 function assertSeedSecret(secret: string) {
   const expected = process.env.SEED_SECRET;
@@ -295,4 +302,471 @@ export const seedDemoData = internalMutation({
       }
     };
   }
+});
+
+const demoCnpj = "00.000.000/0000-00";
+const demoEmail = "academia-demo@example.test";
+const demoPrice = "price_mybjj_development_seed";
+const firstNames = [
+  "Beatriz",
+  "Gabriel",
+  "Marina",
+  "Pedro",
+  "Camila",
+  "Rafael",
+  "Isabela",
+  "André",
+  "Sofia",
+  "Mateus",
+  "Carolina",
+  "Bruno",
+];
+const lastNames = ["Silva", "Almeida", "Pereira", "Lima", "Moreira"];
+const ranks = [
+  "White",
+  "Blue",
+  "White",
+  "Purple",
+  "Brown",
+  "GrayWhite",
+  "Yellow",
+  "Green",
+  "Black",
+] as const satisfies readonly Belt[];
+const classes = [
+  {
+    days: ["Monday", "Wednesday", "Friday"],
+    time: "07:00",
+    unit: 0,
+    teacher: 0,
+    level: "Beginner",
+    modality: "GI",
+  },
+  {
+    days: ["Monday", "Wednesday", "Friday"],
+    time: "19:00",
+    unit: 0,
+    teacher: 1,
+    level: "Advanced",
+    modality: "NOGI",
+  },
+  {
+    days: ["Tuesday", "Thursday"],
+    time: "17:00",
+    unit: 0,
+    teacher: 2,
+    level: "Beginner",
+    modality: "GI",
+  },
+  {
+    days: ["Monday", "Wednesday"],
+    time: "18:00",
+    unit: 1,
+    teacher: 3,
+    level: "Beginner",
+    modality: "GI",
+  },
+  {
+    days: ["Tuesday", "Thursday"],
+    time: "20:00",
+    unit: 1,
+    teacher: 3,
+    level: "Advanced",
+    modality: "NOGI",
+  },
+  {
+    days: ["Saturday"],
+    time: "10:00",
+    unit: 1,
+    teacher: 1,
+    level: "Advanced",
+    modality: "GI",
+  },
+  {
+    days: ["Tuesday", "Thursday"],
+    time: "19:00",
+    unit: 2,
+    teacher: 4,
+    level: "Beginner",
+    modality: "NOGI",
+  },
+  {
+    days: ["Monday", "Wednesday", "Saturday"],
+    time: "11:00",
+    unit: 2,
+    teacher: 4,
+    level: "Advanced",
+    modality: "GI",
+  },
+] as const;
+
+export const seedDevelopmentData = internalMutation({
+  args: {
+    secret: v.string(),
+    developmentUrl: v.string(),
+    admin: v.object({ id: v.string(), email: v.string() }),
+    guardian: v.object({ id: v.string(), email: v.string() }),
+    student: v.object({ id: v.string(), email: v.string() }),
+  },
+  handler: async (
+    ctx,
+    { secret, developmentUrl, admin, guardian, student },
+  ) => {
+    assertSeedSecret(secret);
+    if (process.env.CONVEX_CLOUD_URL !== developmentUrl) {
+      throw new Error(
+        "O seed precisa ser executado no deployment de desenvolvimento configurado.",
+      );
+    }
+    const emails = [admin.email, guardian.email, student.email];
+    if (
+      new Set([admin.id, guardian.id, student.id]).size !== 3 ||
+      new Set(emails).size !== 3 ||
+      emails.some((email) => !email.endsWith("+clerk_test@example.com"))
+    ) {
+      throw new Error("Use três contas de teste distintas do Clerk.");
+    }
+
+    const now = Date.now();
+    const today = academyToday(now);
+    const paidThrough = now + 365 * 86_400_000;
+    const existing = await ctx.db
+      .query("gyms")
+      .withIndex("by_cnpj", (q) => q.eq("cnpj", demoCnpj))
+      .unique();
+    if (existing) {
+      const billing = await ctx.db
+        .query("billingAccounts")
+        .withIndex("by_gymId", (q) => q.eq("gymId", existing._id))
+        .unique();
+      const ownsProfile = async (
+        account: typeof guardian,
+        dependent: boolean,
+      ) =>
+        (
+          await ctx.db
+            .query("students")
+            .withIndex("by_clerkUserId", (q) => q.eq("clerkUserId", account.id))
+            .collect()
+        ).some(
+          (profile) =>
+            profile.gymIds.includes(existing._id) &&
+            (dependent
+              ? profile.guardianEmail === account.email
+              : !profile.guardianEmail && profile.email === account.email),
+        );
+      if (
+        existing.email !== demoEmail ||
+        billing?.priceId !== demoPrice ||
+        billing.ownerClerkUserId !== admin.id ||
+        !(await ownsProfile(guardian, true)) ||
+        !(await ownsProfile(guardian, false)) ||
+        !(await ownsProfile(student, false))
+      ) {
+        throw new Error(
+          "Já existe uma academia com os identificadores do seed, mas os vínculos de teste são diferentes.",
+        );
+      }
+      await ctx.db.patch(billing._id, {
+        paidThrough,
+        currentPeriodEnd: paidThrough,
+        updatedAt: now,
+      });
+      return { gymId: existing._id, reused: true };
+    }
+
+    const stamp = { createdAt: now, updatedAt: now };
+    const gymId = await ctx.db.insert("gyms", {
+      name: "Academia Tatame Demo",
+      cnpj: demoCnpj,
+      email: demoEmail,
+      phone: "",
+      founded: "2016-08-01",
+      teamId: null,
+      teamName: "Equipe Tatame Demo",
+      unityIds: [],
+      teacherIds: [],
+      studentPaymentDueDay: 5,
+      studentPaymentRemindersEnabled: false,
+      branding: { primaryColor: "#18181b", secondaryColor: "#71717a" },
+      ...stamp,
+    });
+    const unitIds = await Promise.all(
+      ["Centro", "Tijuca", "Barra"].map((name, index) => {
+        const addressDetails = {
+          street: "Rua de Demonstração",
+          number: String(100 + index * 20),
+          complement: "",
+          district: name,
+          city: "Rio de Janeiro",
+          state: "RJ",
+          postalCode: "20000-000",
+        };
+        return ctx.db.insert("unities", {
+          gymId,
+          name,
+          addressDetails,
+          address: formatUnityAddress(addressDetails),
+          ...stamp,
+        });
+      }),
+    );
+    const instructors = [
+      "Paulo Demo",
+      "Renata Azevedo",
+      "Felipe Costa",
+      "Larissa Souza",
+      "Diego Carvalho",
+    ];
+    const teacherIds = await Promise.all(
+      instructors.map((name, index) =>
+        ctx.db.insert("teachers", {
+          clerkUserId:
+            index === 0 ? admin.id : `seed_tatame_demo_teacher_${index}`,
+          name,
+          email: index === 0 ? admin.email : `professor${index}@example.test`,
+          phone: "",
+          belt: index < 3 ? "Black" : "Brown",
+          degree: index % 3,
+          gymIds: [gymId],
+          unityIds: [unitIds[index < 3 ? 0 : index - 2]],
+          role: index === 0 ? "Proprietário" : "Professor",
+          picture: "",
+          classType: "GI_NOGI",
+          classIds: [],
+          userType: index === 0 ? "Admin" : "Normal",
+          ...stamp,
+        }),
+      ),
+    );
+    await ctx.db.patch(gymId, { unityIds: unitIds, teacherIds });
+    await ctx.db.insert("billingAccounts", {
+      ownerClerkUserId: admin.id,
+      gymId,
+      priceId: demoPrice,
+      status: "active",
+      plan: "full",
+      paidThrough,
+      currentPeriodEnd: paidThrough,
+      checkoutAttempt: 0,
+      cancelAtPeriodEnd: false,
+      stripeSyncedAt: 0,
+      lastEventCreated: 0,
+      ...stamp,
+    });
+
+    const year = Number(today.slice(0, 4));
+    const household = [
+      "Mariana Ribeiro",
+      "Ana Ribeiro",
+      "Lucas Ribeiro",
+      "Júlia Ribeiro",
+    ];
+    const names = [
+      ...household,
+      "Caio Martins",
+      ...lastNames.flatMap((last) =>
+        firstNames.map((first) => `${first} ${last}`),
+      ),
+    ];
+    const students = await Promise.all(
+      names.map(async (name, index) => {
+        const child = index >= 1 && index <= 3;
+        const independent = index === 4;
+        const account =
+          index <= 3 ? guardian : independent ? student : undefined;
+        const belt: Belt = child
+          ? (["GrayWhite", "YellowWhite", "Orange"] as const)[index - 1]
+          : independent
+            ? "Blue"
+            : ranks[index % ranks.length];
+        const degree = index <= 4 ? 1 : index % 4;
+        const academyChild =
+          child || ["GrayWhite", "Yellow", "Green"].includes(belt);
+        const age = child
+          ? [0, 7, 10, 13][index]
+          : academyChild
+            ? 13
+            : 20 + (index % 23);
+        const beltStartedOn = addPlanMonths(
+          today,
+          -(index === 4 ? 22 : 3 + (index % 22)),
+        );
+        const degreeAwardedOn = degree ? addPlanMonths(today, -1) : undefined;
+        const plan: StudentPlan = {
+          type:
+            index <= 4 || index % 5 < 3
+              ? "Mensal"
+              : index % 5 === 3
+                ? "Semestral"
+                : "Anual",
+          startDate: addPlanMonths(`${today.slice(0, 7)}-01`, -12),
+          isActive: index < 5 || index % 11 !== 0,
+        };
+        const id = await ctx.db.insert("students", {
+          name,
+          email: child ? "" : (account?.email ?? `aluno${index}@example.test`),
+          phone: "",
+          clerkUserId: account?.id,
+          guardianEmail: child ? guardian.email : undefined,
+          dateOfBirth: `${year - age}-04-15`,
+          belt,
+          degree,
+          beltStartedOn,
+          degreeAwardedOn,
+          gymIds: [gymId],
+          unityIds: [unitIds[index <= 4 ? 0 : index % unitIds.length]],
+          plan,
+          picture: "",
+          userType: "Normal",
+          ...stamp,
+        });
+        if (degreeAwardedOn) {
+          await ctx.db.insert("studentGraduations", {
+            studentId: id,
+            previousBelt: belt,
+            previousDegree: degree - 1,
+            belt,
+            degree,
+            recordedAt: atUtc(degreeAwardedOn, 22, 0),
+            effectiveOn: degreeAwardedOn,
+            recordedBy: admin.id,
+            recordedByName: instructors[0],
+          });
+        }
+        const periodCount = 12 / PLAN_MONTHS[plan.type];
+        for (let n = 0; n <= periodCount; n++) {
+          if (
+            (index + n) % 4 === 0 ||
+            (n === periodCount && today.slice(-2) < "05" && index % 2 === 0)
+          )
+            continue;
+          const period = periodAt(plan, n);
+          const paidOn = addDays(period.periodStart, 3);
+          await ctx.db.insert("studentPayments", {
+            studentId: id,
+            ...period,
+            paid: true,
+            paidOn: paidOn < today ? paidOn : today,
+            notes: "",
+            recordedBy: admin.id,
+            ...stamp,
+          });
+        }
+        return {
+          id,
+          unitId: unitIds[index <= 4 ? 0 : index % unitIds.length],
+          active: plan.isActive,
+        };
+      }),
+    );
+
+    let sessions = 0;
+    let attendance = 0;
+    for (const [index, template] of classes.entries()) {
+      const teacherId = teacherIds[template.teacher];
+      const unityId = unitIds[template.unit];
+      const scope = {
+        teacherIds: [teacherId],
+        gymIds: [gymId],
+        unityIds: [unityId],
+      };
+      const weekDays = [...template.days];
+      const classId = await ctx.db.insert("classes", {
+        ...scope,
+        weekDays,
+        startHour: template.time,
+        duration: "60 min",
+        level: template.level,
+        classType: template.modality,
+        ...stamp,
+      });
+      const instructor = await ctx.db.get(teacherId);
+      if (instructor)
+        await ctx.db.patch(teacherId, {
+          classIds: [...instructor.classIds, classId],
+        });
+      const roster = students.filter(
+        (person) => person.active && person.unitId === unityId,
+      );
+      for (let offset = -35; offset <= 14; offset++) {
+        const sessionDate = addDays(today, offset);
+        const weekday =
+          WEEK_DAYS[new Date(`${sessionDate}T00:00:00Z`).getUTCDay()];
+        if (!weekDays.some((day) => day === weekday)) continue;
+        const startsAt = Date.parse(`${sessionDate}T${template.time}:00-03:00`);
+        const endsAt = startsAt + 60 * 60_000;
+        const cancelled =
+          (index === 1 && sessions % 7 === 0) ||
+          (index === 6 && offset > 0 && offset < 5);
+        const completed = !cancelled && endsAt < now;
+        const notes = completed
+          ? [
+              "Revisão de raspagens.",
+              "Passagem de guarda e rolas.",
+              "Fundamentos e treino posicional.",
+            ][index % 3]
+          : undefined;
+        const sessionId = await ctx.db.insert("classSessions", {
+          ...scope,
+          classId,
+          sessionDate,
+          startsAt,
+          endsAt,
+          notes,
+          status: cancelled
+            ? "Cancelled"
+            : completed
+              ? "Completed"
+              : "Scheduled",
+          ...stamp,
+        });
+        sessions++;
+        if (completed) {
+          await ctx.db.insert("classSessionLogs", {
+            sessionId,
+            ledByTeacherId: teacherId,
+            notes: notes ?? "",
+            updatedAt: endsAt,
+          });
+        }
+        if (cancelled) continue;
+        for (const [position, person] of roster.entries()) {
+          if (position >= 5 && (position + offset + index) % 4 !== 0) continue;
+          if (!completed && offset > 4) continue;
+          const confirmedAt = Math.min(now, startsAt - 60 * 60_000);
+          await ctx.db.insert("enrollments", {
+            classSessionId: sessionId,
+            studentId: person.id,
+            status: "Confirmed",
+            confirmedAt,
+            createdAt: confirmedAt,
+            updatedAt: confirmedAt,
+          });
+          if (completed && (position + index + offset) % 6 !== 0) {
+            await ctx.db.insert("attendance", {
+              classSessionId: sessionId,
+              studentId: person.id,
+              status:
+                (position + index + offset) % 7 === 0 ? "Absent" : "Present",
+              markedByTeacherId: teacherId,
+              markedAt: endsAt,
+              createdAt: endsAt,
+              updatedAt: endsAt,
+            });
+            attendance++;
+          }
+        }
+      }
+    }
+    return {
+      gymId,
+      students: students.length,
+      teachers: teacherIds.length,
+      units: unitIds.length,
+      classes: classes.length,
+      sessions,
+      attendance,
+    };
+  },
 });
