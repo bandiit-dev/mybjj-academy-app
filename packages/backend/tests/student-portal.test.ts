@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { classPhotoRetentionDays } from "../convex/lib/privacy";
 import { getStudentAttendanceHistory } from "../convex/attendance";
 import { createClass, getStaffClasses, updateClass } from "../convex/classes";
 import {
@@ -7,6 +8,8 @@ import {
   correctStaffSessionAttendance,
   getClassSessionById,
   getClassSessionDetail,
+  expireClassPhotos,
+  removeStaffSessionPhoto,
   getStaffClassCalendar,
   getStaffClassHistory,
   getStaffScheduleOccurrence,
@@ -176,6 +179,8 @@ function fixture(subject = "student-login") {
       },
     ],
     classSessionLogs: [],
+    classPhotoRemovalEvents: [],
+    academyStudentLinks: [],
     classes: [
       template,
       { ...template, _id: "different-gym", gymIds: ["elsewhere"] },
@@ -255,7 +260,13 @@ function fixture(subject = "student-login") {
           withIndex(_index: string, apply: (q: unknown) => void) {
             const q = {
               eq(field: string, value: unknown) {
-                rows = rows.filter((row) => row[field] === value);
+                rows = rows.filter((row) => Array.isArray(value)
+                  ? JSON.stringify(row[field]) === JSON.stringify(value)
+                  : row[field] === value);
+                return q;
+              },
+              gt(field: string, value: unknown) {
+                rows = rows.filter((row) => value === undefined ? row[field] !== undefined : row[field] > value);
                 return q;
               },
               gte(field: string, value: string) {
@@ -285,6 +296,7 @@ function fixture(subject = "student-login") {
             return chain;
           },
           collect: async () => rows,
+          take: async (count: number) => rows.slice(0, count),
           async *[Symbol.asyncIterator]() {
             yield* rows;
           },
@@ -900,6 +912,37 @@ test("the session photo stays private and is replaced without losing notes", asy
   assert.equal((await log()).notes, "Notas atualizadas");
   assert.equal((await log()).groupPhotoUpdatedAt, now);
   assert.deepEqual(deleted, ["photo-one"]);
+});
+
+test("class photos preserve notes, record the remover and expire independently", async t => {
+  let now = clock;
+  t.mock.method(Date, "now", () => now);
+  const { ctx, tables } = fixture("teacher-login");
+  const deleted: string[] = [];
+  const services = { ...ctx, storage: { delete: async (id: string) => { deleted.push(id); } } };
+  const save = handler(saveStaffSessionPhoto);
+  const remove = handler(removeStaffSessionPhoto);
+  const sessionId = "monday";
+  await save(services, { sessionId, notes: "Treino", storageId: "manual" });
+  await assert.rejects(remove(services, { sessionId, expectedUploadedAt: now - 1 }), /foi alterada/);
+  const student = { ...services, auth: { getUserIdentity: async () => ({ subject: "student-login" }) } };
+  await assert.rejects(remove(student, { sessionId, expectedUploadedAt: now }), /teacher or admin/);
+  await remove(services, { sessionId, expectedUploadedAt: now });
+  await remove(services, { sessionId, expectedUploadedAt: now });
+  assert.equal(tables.classPhotoRemovalEvents[0].actorId, "teacher-login");
+  assert.equal(tables.classSessionLogs[0].notes, "Treino");
+  assert.equal(await handler(resolveStaffSessionPhoto)(services, { sessionId }), null);
+
+  await save(services, { sessionId, notes: "Treino", storageId: "expired" });
+  await save(services, { sessionId: "tuesday", notes: "", storageId: "fresh" });
+  tables.classSessionLogs[1].groupPhotoUpdatedAt += 1;
+  now += classPhotoRetentionDays * 86_400_000;
+  assert.equal(await handler(resolveStaffSessionPhoto)(services, { sessionId }), null);
+  assert.equal(await handler(expireClassPhotos)(services, {}), 1);
+  assert.deepEqual(deleted, ["manual", "expired"]);
+  assert.equal(tables.classPhotoRemovalEvents[1].reason, "expired");
+  assert.equal(tables.classSessionLogs[0].groupPhotoStorageId, undefined);
+  assert.equal(tables.classSessionLogs[1].groupPhotoStorageId, "fresh");
 });
 
 test("the staff calendar offers only available recurring dates and opens them without completing the session", async (t) => {

@@ -503,6 +503,7 @@ export function ClassDetailsPage({ classId }: { classId: Id<"classes"> }) {
                 <ClassSessionPhoto
                   key={`${session._id}:${sessionLog.groupPhotoUpdatedAt}`}
                   sessionId={session._id}
+                  uploadedAt={sessionLog.groupPhotoUpdatedAt}
                   alt={`Turma de ${history.title} em ${dateLabel(session.sessionDate)}`}
                 />
               )}

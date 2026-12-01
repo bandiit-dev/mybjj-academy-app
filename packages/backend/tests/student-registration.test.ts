@@ -22,7 +22,7 @@ function context({ admin = true, authenticated = true, email = "owner@example.co
     })),
     teachers: admin ? [{ _id: "teacher_1", clerkUserId: "user_1", userType: "Admin", gymIds: ["gym_1"] }] : [],
     academySelections: [], gyms: [{ _id: "gym_1", name: "Academia A", teacherIds: [] }],
-    students: [], studentGraduations: [], unities: [{ _id: "unity_1", gymId: "gym_1" }]
+    academyStudentLinks: [], academyRateLimits: [], students: [], studentGraduations: [], unities: [{ _id: "unity_1", gymId: "gym_1" }]
   };
   const db = {
     query(table: string) {
@@ -50,6 +50,12 @@ function context({ admin = true, authenticated = true, email = "owner@example.co
     insert: async (table: string, record: any) => {
       const _id = `${table}_${tables[table].length + 1}`;
       tables[table].push({ ...record, _id }); return _id;
+    },
+    delete: async (id: string) => {
+      for (const rows of Object.values(tables)) {
+        const index = rows.findIndex(row => row._id === id);
+        if (index >= 0) rows.splice(index, 1);
+      }
     },
     patch: async (id: string, patch: any) => Object.assign(await db.get(id), patch)
   };
@@ -91,6 +97,32 @@ test("invited students can still link their Clerk identity", async () => {
   assert.equal(ctx.tables.students[0].clerkUserId, "user_1");
 });
 
+test("invitation quotas isolate users and academies and renew on the next hour", async t => {
+  const hour = 3_600_000;
+  const clock = t.mock.method(Date, "now", () => hour + 1);
+  t.mock.method(console, "warn", () => {});
+  const ctx = context();
+  const reserve = handler(assertInvitationAllowed);
+  const args = { ...profile, email: "new@example.com" };
+  for (let i = 0; i < 60; i++) assert.equal((await reserve(ctx, args)).allowed, true);
+  assert.equal((await reserve(ctx, args)).allowed, false);
+
+  const asAdmin = (id: string) => ({
+    ...ctx, auth: { getUserIdentity: async () => ({ subject: id }) },
+  });
+  ctx.tables.teachers.push(
+    { _id: "admin_2", clerkUserId: "admin_2", gymIds: ["gym_1"], userType: "Admin" },
+    { _id: "admin_3", clerkUserId: "admin_3", gymIds: ["gym_1"], userType: "Admin" },
+    { _id: "admin_4", clerkUserId: "admin_4", gymIds: ["gym_2"], userType: "Admin" },
+  );
+  ctx.tables.unities.push({ _id: "unity_2", gymId: "gym_2" });
+  for (let i = 0; i < 60; i++) assert.equal((await reserve(asAdmin("admin_2"), args)).allowed, true);
+  assert.equal((await reserve(asAdmin("admin_3"), args)).allowed, false);
+  assert.equal((await reserve(asAdmin("admin_4"), { ...args, gymId: "gym_2", unityId: "unity_2" })).allowed, true);
+  clock.mock.mockImplementation(() => hour * 2);
+  assert.equal((await reserve(ctx, args)).allowed, true);
+});
+
 test("account invitations require a valid email", async () => {
   for (const email of ["", "   ", "invalid-email"]) {
     await assert.rejects(handler(assertInvitationAllowed)(context(), { ...profile, email }), /valid email/);
@@ -109,7 +141,10 @@ test("invitations use the configured origin and preserve student birth dates", a
   };
   try {
     const mutations: any[] = [];
-    const ctx = { ...context(), runQuery: async () => true, runMutation: async (_fn: any, args: any) => { mutations.push(args); return "new_profile"; } };
+    const ctx = { ...context(), runMutation: async (fn: any, args: any) => {
+      if (getFunctionName(fn) === "provisioning:assertInvitationAllowed") return { allowed: true };
+      mutations.push(args); return "new_profile";
+    } };
     await handler(inviteStudent)(ctx, { ...profile, email: "child@example.com", redirectUrl: "https://example.com/sign-in" });
     assert.equal(mutations[0].dateOfBirth, profile.dateOfBirth);
     assert.equal(mutations[0].phone, undefined);
@@ -279,8 +314,8 @@ test("inviting an existing student updates the same record with the edited detai
   try {
     const actionCtx = {
       ...ctx,
-      runQuery: async (_fn: any, args: any) => handler(assertInvitationAllowed)(ctx, args),
-      runMutation: async (_fn: any, args: any) => {
+      runMutation: async (fn: any, args: any) => {
+        if (getFunctionName(fn) === "provisioning:assertInvitationAllowed") return handler(assertInvitationAllowed)(ctx, args);
         assert.equal("redirectUrl" in args, false);
         return handler(updateInvitedStudent)(ctx, args);
       }
@@ -345,8 +380,10 @@ test("failed Clerk invitations leave the original student record intact", async 
   try {
     const actionCtx = {
       ...ctx,
-      runQuery: async (_fn: any, args: any) => handler(assertInvitationAllowed)(ctx, args),
-      runMutation: async () => assert.fail("A failed invitation must not update the student")
+      runMutation: async (fn: any, args: any) => {
+        if (getFunctionName(fn) === "provisioning:assertInvitationAllowed") return handler(assertInvitationAllowed)(ctx, args);
+        assert.fail("A failed invitation must not update the student");
+      }
     };
     await assert.rejects(handler(inviteExistingStudent)(actionCtx, {
       ...profile, studentId, name: "Edited name", email: "student@example.com", redirectUrl: "https://example.com/sign-in"
@@ -435,8 +472,7 @@ test("an existing teacher login gains a separate student profile in another acad
   try {
     const action = {
       ...ctx,
-      runQuery: (_fn: unknown, args: unknown) => handler(assertInvitationAllowed)(ctx, args),
-      runMutation: (_fn: unknown, args: unknown) => handler(insertInvitedStudent)(ctx, args),
+      runMutation: (fn: any, args: unknown) => handler(getFunctionName(fn) === "provisioning:assertInvitationAllowed" ? assertInvitationAllowed : insertInvitedStudent)(ctx, args),
     };
     const studentId = await handler(inviteStudent)(action, {
       ...profile, email: "shared@example.com", redirectUrl: "https://example.com/",
@@ -520,8 +556,8 @@ test("siblings share one pending guardian invitation and keep separate profiles"
   const second = await handler(createStudentWithoutAccount)(ctx, {...profile, name: "Lucas"});
   const action = {
     ...ctx,
-    runQuery: (_fn: unknown, args: unknown) => handler(assertInvitationAllowed)(ctx, args),
     runMutation: (fn: any, args: unknown) => {
+      if (getFunctionName(fn) === "provisioning:assertInvitationAllowed") return handler(assertInvitationAllowed)(ctx, args);
       const isEdit = getFunctionName(fn) === "provisioning:updateInvitedStudent";
       return handler(isEdit ? updateInvitedStudent : insertInvitedStudent)(ctx, args);
     },

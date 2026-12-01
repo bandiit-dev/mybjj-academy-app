@@ -1,3 +1,4 @@
+import { paginationOptsValidator, type PaginationOptions } from "convex/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
@@ -20,22 +21,35 @@ async function loadStudentBillingUnit(
   }
 }
 
-export const getAcademyPaymentOverview = query({
-  args: { refreshDay: v.string() },
-  handler: async (ctx) => {
+async function academyPaymentOverview(ctx: QueryCtx, pagination?: PaginationOptions, expectedGymId?: Id<"gyms">) {
     const principal = await requireAdmin(ctx);
     const gymId = principal.teacher?.gymIds[0] ?? principal.student?.gymIds[0];
     if (!gymId) throw new Error("Academia não encontrada.");
 
     const today = academyToday();
-    const [students, units, dueDay] = await Promise.all([
-      ctx.db.query("students").collect(),
+    const academyLinks = ctx.db.query("academyStudentLinks")
+      .withIndex("by_gymId", q => q.eq("gymId", gymId));
+    const indexingComplete = await ctx.db.query("academyStudentLinkState").first();
+    if (pagination && (!indexingComplete || expectedGymId !== gymId)) {
+      return { today, rows: [], units: [], isDone: true, continueCursor: "" };
+    }
+    const [links, units, dueDay] = await Promise.all([
+      pagination ? academyLinks.paginate({ ...pagination, numItems: Math.min(40, pagination.numItems) })
+        : indexingComplete ? academyLinks.take(501) : [],
       ctx.db.query("unities").withIndex("by_gymId", q => q.eq("gymId", gymId)).collect(),
       academyStudentDueDay(ctx, gymId),
     ]);
+    if (Array.isArray(links) && links.length > 500) {
+      throw new Error("Atualize o portal para consultar todas as mensalidades.");
+    }
     const academyUnits = units.map(unit => ({ id: unit._id, name: unit.name || unit.address }));
     const unitsById = new Map(units.map(unit => [unit._id, unit]));
-    const academyStudents = students.filter(student => student.gymIds.includes(gymId));
+    // The previous web release still uses the legacy query while the deployment backfills.
+    const students = indexingComplete
+      ? await Promise.all((Array.isArray(links) ? links : links.page).map(({ studentId }) => ctx.db.get(studentId)))
+      : await ctx.db.query("students").collect();
+    const academyStudents = students.filter((student): student is Doc<"students"> =>
+      student !== null && student.gymIds.includes(gymId));
     const monthStart = `${today.slice(0, 7)}-01`;
     const rows = await Promise.all(academyStudents.map(async student => {
       const plan = getStudentPlan(student, today);
@@ -74,7 +88,7 @@ export const getAcademyPaymentOverview = query({
       const period = currentPlanPeriod(plan, today, dueDay);
       const dueDate = monthlyPaymentDueDate(period, dueDay, plan.startDate);
       const [payment, reminder] = await Promise.all([
-        ctx.db.query("studentPayments").withIndex("by_period", q => q
+        monthlyPayments.find(payment => paymentKey(payment) === paymentKey(period)) ?? ctx.db.query("studentPayments").withIndex("by_period", q => q
           .eq("studentId", student._id)
           .eq("planType", period.planType)
           .eq("periodStart", period.periodStart)
@@ -107,7 +121,37 @@ export const getAcademyPaymentOverview = query({
         } : null,
       };
     }));
-    return { today, rows, units: academyUnits };
+    return {
+      today, rows, units: academyUnits,
+      isDone: Array.isArray(links) || links.isDone,
+      continueCursor: Array.isArray(links) ? "" : links.continueCursor,
+    };
+}
+
+export const getAcademyPaymentOverview = query({
+  args: { refreshDay: v.string() },
+  handler: ctx => academyPaymentOverview(ctx),
+});
+
+export const getAcademyPaymentPage = query({
+  args: { refreshDay: v.string(), gymId: v.id("gyms"), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { gymId, paginationOpts }) => {
+    const { rows, isDone, continueCursor } = await academyPaymentOverview(ctx, paginationOpts, gymId);
+    return { page: rows, isDone, continueCursor };
+  },
+});
+
+export const getAcademyPaymentUnits = query({
+  args: {},
+  handler: async ctx => {
+    const principal = await requireAdmin(ctx);
+    const gymId = principal.teacher?.gymIds[0] ?? principal.student?.gymIds[0];
+    if (!gymId) return { gymId: null, indexed: false, units: [] };
+    const [units, state] = await Promise.all([
+      ctx.db.query("unities").withIndex("by_gymId", q => q.eq("gymId", gymId)).collect(),
+      ctx.db.query("academyStudentLinkState").first(),
+    ]);
+    return { gymId, indexed: state !== null, units: units.map(unit => ({ id: unit._id, name: unit.name || unit.address })) };
   },
 });
 

@@ -1,14 +1,17 @@
-import { v } from "convex/values";
+import { reserveAcademyCapacity } from "./lib/academyLimits";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { action, httpAction, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { assertAdminGymScope, getAccessibleGymIds, requireAdmin } from "./lib/auth";
 import { decodeImageBase64, IMAGE_CONTENT_TYPES } from "./lib/imageValidation";
 
-export const authorizeUpload = internalQuery({
+export const authorizeUpload = internalMutation({
   args: { gymId: v.id("gyms") },
   handler: async (ctx, { gymId }) => {
-    assertAdminGymScope(await requireAdmin(ctx), [gymId]);
+    const principal = await requireAdmin(ctx);
+    assertAdminGymScope(principal, [gymId]);
+    return reserveAcademyCapacity(ctx, "photo", gymId, principal.identity.subject);
   },
 });
 
@@ -41,7 +44,9 @@ export const recordUpload = internalMutation({
 export const upload = action({
   args: { gymId: v.id("gyms"), base64: v.string(), contentType: v.string(), fileName: v.string() },
   handler: async (ctx, { gymId, base64, contentType, fileName }): Promise<Id<"images">> => {
-    await ctx.runQuery(internal.studentPhotos.authorizeUpload, { gymId });
+    if (!await ctx.runMutation(internal.studentPhotos.authorizeUpload, { gymId })) {
+      throw new ConvexError("Limite de envio de fotos atingido. Tente novamente na próxima hora.");
+    }
     const bytes = decodeImageBase64(base64, contentType);
     const storageId = await ctx.storage.store(new Blob([bytes], { type: contentType }));
     try {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getFunctionName } from "convex/server";
 import { test } from "node:test";
 import { uploadBase64, requireImageUploadAccess, recordImage } from "../convex/images";
 import { decodeImageBase64, MAX_IMAGE_BYTES } from "../convex/lib/imageValidation";
@@ -23,7 +24,8 @@ function context({ authenticated = true, admin = true, metadataFailure = false, 
           ? [{ _id: "teacher_1", clerkUserId: "user_admin", userType: "Admin", gymIds: ["gym_1"] }]
           : [],
       }) }),
-      insert: async (_table: string, record: any) => {
+      insert: async (table: string, record: any) => {
+        if (table === "academyRateLimits") return "quota_1";
         if (metadataFailure) throw new Error("Metadata failed");
         records.push(record); return "image_1";
       }
@@ -34,8 +36,8 @@ function context({ authenticated = true, admin = true, metadataFailure = false, 
       delete: async (id: string) => { deleted.push(id); }
     }
   };
-  ctx.runQuery = async (_fn: any, queryArgs: any) => handler(requireImageUploadAccess)(ctx, queryArgs);
-  ctx.runMutation = async (_fn: any, mutationArgs: any) => handler(recordImage)(ctx, mutationArgs);
+  ctx.runMutation = async (fn: any, mutationArgs: any) =>
+    handler(getFunctionName(fn) === "images:requireImageUploadAccess" ? requireImageUploadAccess : recordImage)(ctx, mutationArgs);
   return ctx;
 }
 

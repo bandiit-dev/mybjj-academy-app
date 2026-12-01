@@ -2,17 +2,17 @@
 
 import { api } from "@mybjj/backend/convex/_generated/api";
 import { lastCoveredDay } from "@mybjj/backend/convex/lib/studentPlans";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AdminShell } from "@/components/dashboard";
 import { useAcademyDay } from "@/hooks/use-academy-day";
 import { formatBrl } from "@/utils/currency";
 
 type PaymentRow = FunctionReturnType<
-  typeof api.studentPlans.getAcademyPaymentOverview
->["rows"][number];
+  typeof api.studentPlans.getAcademyPaymentPage
+>["page"][number];
 type PaymentStatus = PaymentRow["status"];
 
 const statuses = {
@@ -86,19 +86,32 @@ const searchable = (value: string) =>
 
 export function AcademyPaymentsPage() {
   const refreshDay = useAcademyDay();
-  const data = useQuery(api.studentPlans.getAcademyPaymentOverview, {
-    refreshDay,
-  });
+  const metadata = useQuery(api.studentPlans.getAcademyPaymentUnits);
+  const {
+    results,
+    status: pagination,
+    loadMore,
+  } = usePaginatedQuery(
+    api.studentPlans.getAcademyPaymentPage,
+    metadata?.indexed && metadata.gymId
+      ? { refreshDay, gymId: metadata.gymId }
+      : "skip",
+    { initialNumItems: 40 },
+  );
+  const academyUnits = metadata?.units;
+  useEffect(() => {
+    if (pagination === "CanLoadMore") loadMore(40);
+  }, [pagination, loadMore]);
+  const ready = pagination === "Exhausted" && academyUnits !== undefined;
   const [search, setSearch] = useState("");
   const [unit, setUnit] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(0);
 
-  const units = new Map(data?.units.map(({ id, name }) => [id, name]));
-  const unitRows =
-    data?.rows.filter(
-      (row) => !unit || row.unitIds.some((id) => id === unit),
-    ) ?? [];
+  const units = new Map(academyUnits?.map(({ id, name }) => [id, name]));
+  const unitRows = results.filter(
+    (row) => !unit || row.unitIds.some((id) => id === unit),
+  );
   const term = searchable(search.trim());
   const rows = unitRows
     .filter(
@@ -115,9 +128,7 @@ export function AcademyPaymentsPage() {
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, pageCount - 1);
   const finances = summarizeFinances(unitRows);
-  const month = monthLabel.format(
-    new Date(`${data?.today ?? refreshDay}T12:00:00Z`),
-  );
+  const month = monthLabel.format(new Date(`${refreshDay}T12:00:00Z`));
 
   return (
     <AdminShell title="Gestão de mensalidades" breadcrumb="Mensalidades">
@@ -137,7 +148,7 @@ export function AcademyPaymentsPage() {
                   </div>
                   <div className="metric-value">
                     <strong>
-                      {data && (knownAmounts > 0 || missingAmounts === 0)
+                      {ready && (knownAmounts > 0 || missingAmounts === 0)
                         ? formatBrl(amountCents)
                         : "—"}
                     </strong>
@@ -168,7 +179,7 @@ export function AcademyPaymentsPage() {
                 </div>
                 <div className="metric-value">
                   <strong>
-                    {data
+                    {ready
                       ? unitRows.filter((row) => row.status === item.status)
                           .length
                       : "—"}
@@ -201,7 +212,7 @@ export function AcademyPaymentsPage() {
               }}
             >
               <option value="">Todas</option>
-              {data?.units.map((item) => (
+              {academyUnits?.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
                 </option>
@@ -231,13 +242,15 @@ export function AcademyPaymentsPage() {
           className="students-table-card"
           aria-label="Pagamentos dos alunos"
         >
-          {data === undefined ? (
+          {!ready ? (
             <p className="students-empty" role="status">
-              Carregando pagamentos...
+              {metadata?.indexed === false
+                ? "Preparando o índice de mensalidades..."
+                : "Carregando pagamentos..."}
             </p>
           ) : rows.length === 0 ? (
             <p className="students-empty" role="status">
-              {data.rows.length
+              {results.length
                 ? "Nenhum aluno encontrado com esses filtros."
                 : "Nenhum aluno cadastrado na academia."}
             </p>

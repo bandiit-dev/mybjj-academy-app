@@ -1,3 +1,4 @@
+import { insertAcademyStudent } from "./lib/academyStudents";
 import { v } from "convex/values";
 
 import type { Id } from "./_generated/dataModel";
@@ -156,7 +157,7 @@ export const seedDemoData = internalMutation({
       .collect();
     const studentId =
       existingStudent.find((profile) => profile.gymIds.includes(gymId))?._id ??
-      (await ctx.db.insert("students", {
+      (await insertAcademyStudent(ctx, {
         clerkUserId: studentClerkUserId,
         name: "Aluno Teste",
         email: "student@mybjjacademy.com.br",
@@ -603,7 +604,7 @@ export const seedDevelopmentData = internalMutation({
           startDate: addPlanMonths(`${today.slice(0, 7)}-01`, -12),
           isActive: index < 5 || index % 11 !== 0,
         };
-        const id = await ctx.db.insert("students", {
+        const id = await insertAcademyStudent(ctx, {
           name,
           email: child ? "" : (account?.email ?? `aluno${index}@example.test`),
           phone: "",

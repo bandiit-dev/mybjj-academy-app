@@ -205,6 +205,13 @@ export default defineSchema({
     .index("by_picture", ["picture"])
     .index("by_email", ["email"]),
 
+  academyStudentLinkState: defineTable({ completedAt: v.number() }),
+
+  academyStudentLinks: defineTable({
+    gymId: v.id("gyms"),
+    studentId: v.id("students"),
+  }).index("by_gymId", ["gymId"]).index("by_studentId", ["studentId"]),
+
   studentGraduations: defineTable({
     studentId: v.id("students"),
     previousBelt: beltValidator,
@@ -268,7 +275,8 @@ export default defineSchema({
     updatedAt: v.number()
   })
     .index("by_classType", ["classType"])
-    .index("by_level", ["level"]),
+    .index("by_level", ["level"])
+    .index("by_academy_scope", ["gymIds"]),
 
   classSessions: defineTable({
     classId: v.id("classes"),
@@ -291,7 +299,24 @@ export default defineSchema({
     .index("by_sessionDate", ["sessionDate"])
     .index("by_originalSessionDate_classId", ["originalSessionDate", "classId"])
     .index("by_status", ["status"])
-    .index("by_sessionDate_status", ["sessionDate", "status"]),
+    .index("by_sessionDate_status", ["sessionDate", "status"])
+    .index("by_academy_date", ["gymIds", "sessionDate", "startsAt"])
+    .index("by_academy_status_date", ["gymIds", "status", "sessionDate", "startsAt"])
+    .index("by_academy_original_date", ["gymIds", "originalSessionDate"]),
+
+  academyRateLimits: defineTable({
+    key: v.string(),
+    expiresAt: v.number(),
+    count: v.number(),
+  }).index("by_key", ["key"]).index("by_expiresAt", ["expiresAt"]),
+
+  classPhotoRemovalEvents: defineTable({
+    sessionId: v.id("classSessions"),
+    gymIds: v.array(v.id("gyms")),
+    reason: v.union(v.literal("manual"), v.literal("expired"), v.literal("replaced")),
+    actorId: v.optional(v.string()),
+    removedAt: v.number(),
+  }).index("by_sessionId", ["sessionId"]),
 
   classSessionLogs: defineTable({
     sessionId: v.id("classSessions"),
@@ -301,7 +326,8 @@ export default defineSchema({
     groupPhotoUpdatedAt: v.optional(v.number()),
     updatedAt: v.number()
   }).index("by_sessionId", ["sessionId"])
-    .index("by_ledByTeacherId", ["ledByTeacherId"]),
+    .index("by_ledByTeacherId", ["ledByTeacherId"])
+    .index("by_groupPhotoUpdatedAt", ["groupPhotoUpdatedAt"]),
 
   enrollments: defineTable({
     classSessionId: v.id("classSessions"),

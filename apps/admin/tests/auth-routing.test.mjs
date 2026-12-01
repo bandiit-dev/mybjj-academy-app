@@ -14,7 +14,10 @@ test("the root route is public and serves the portal instead of hosted authentic
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("location"), null);
   assert.equal(response.headers.get("x-robots-tag"), "noindex");
-  assert.match(await response.text(), /Portal administrativo \| My BJJ Academy/);
+  assert.match(
+    await response.text(),
+    /Portal administrativo \| My BJJ Academy/,
+  );
 });
 
 for (const path of [
@@ -70,11 +73,67 @@ test("a signed-out checkout link keeps the plan through the login redirect", asy
 });
 
 test("a signed-out student photo request receives no image or cacheable response", async () => {
-  const response = await fetch(new URL("/api/student-photos/example-student", base), {
-    redirect: "manual",
-  });
+  const response = await fetch(
+    new URL("/api/student-photos/example-student", base),
+    {
+      redirect: "manual",
+    },
+  );
   assert.equal(response.status, 401);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
-  assert.equal(response.headers.get("cross-origin-resource-policy"), "same-origin");
+  assert.equal(
+    response.headers.get("cross-origin-resource-policy"),
+    "same-origin",
+  );
   assert.equal(await response.text(), "");
+});
+
+test("the admin portal enforces a fresh nonce and announces its local CSP receiver", async () => {
+  const responses = await Promise.all([fetch(base), fetch(base)]);
+  const policies = responses.map((response) =>
+    response.headers.get("content-security-policy"),
+  );
+  const nonces = policies.map(
+    (policy) => policy?.match(/'nonce-([^']+)'/)?.[1],
+  );
+  assert.ok(nonces.every(Boolean));
+  assert.notEqual(nonces[0], nonces[1]);
+  assert.match(policies[0], /script-src [^;]+/);
+  assert.doesNotMatch(
+    policies[0].match(/script-src [^;]+/)[0],
+    /unsafe-inline/,
+  );
+  assert.match(
+    responses[0].headers.get("reporting-endpoints"),
+    /\/api\/security\/csp-report/,
+  );
+  const html = await responses[0].text();
+  const inlineScripts = [...html.matchAll(/<script\b([^>]*)>/g)].filter(
+    ([, attributes]) => !/\bsrc=/.test(attributes),
+  );
+  assert.ok(inlineScripts.length > 0);
+  assert.ok(
+    inlineScripts.every(([, attributes]) =>
+      attributes.includes(`nonce="${nonces[0]}"`),
+    ),
+  );
+});
+
+test("the public CSP receiver accepts browser reports and limits the request body", async () => {
+  const url = new URL("/api/security/csp-report", base);
+  const headers = { "content-type": "application/csp-report" };
+  const normal = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      "csp-report": { "effective-directive": "script-src-elem" },
+    }),
+  });
+  assert.equal(normal.status, 204);
+  const tooLarge = await fetch(url, {
+    method: "POST",
+    headers,
+    body: " ".repeat(16_385),
+  });
+  assert.equal(tooLarge.status, 413);
 });

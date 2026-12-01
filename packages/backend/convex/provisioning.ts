@@ -1,10 +1,12 @@
+import { insertAcademyStudent, syncAcademyStudentLinks } from "./lib/academyStudents";
+import { reserveAcademyCapacity } from "./lib/academyLimits";
 import { assertActiveStudentCapacity, getStudentPlan, studentPlanValidator, validateStudentPlan } from "./lib/studentPlans";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { assertDateOfBirth, assertDegree, assertInvitationEmail, beltValidator, teacherClassTypeValidator } from "./lib/validators";
 
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { action, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { action, internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { getProfilesByClerkId, requireAcademyUnitAdmin } from "./lib/auth";
 import { recordStudentGraduation } from "./lib/studentGraduation";
 import { claimStudentPhoto, rejectPublicStudentPhoto } from "./lib/studentPhotos";
@@ -67,20 +69,21 @@ async function checkInvitationAllowed(
   return { principal };
 }
 
-export const assertInvitationAllowed = internalQuery({
+export const assertInvitationAllowed = internalMutation({
   args: {
     email: v.string(), gymId: v.id("gyms"), unityId: v.id("unities"), studentId: v.optional(v.id("students")),
     studentInvitation: v.optional(v.boolean()), plan: v.optional(studentPlanValidator),
     guardianEmail: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const { principal: _, ...invitation } = await checkInvitationAllowed(ctx, args);
+    const { principal, ...invitation } = await checkInvitationAllowed(ctx, args);
     if (args.studentInvitation) {
       const previous = args.studentId ? await ctx.db.get(args.studentId) : null;
       const plan = args.plan ?? getStudentPlan(previous ?? {});
       await assertActiveStudentCapacity(ctx, [args.gymId], plan, previous ?? undefined);
     }
-    return invitation;
+    const allowed = await reserveAcademyCapacity(ctx, "invitation", args.gymId, principal.identity.subject);
+    return { ...invitation, allowed };
   }
 });
 
@@ -120,7 +123,7 @@ export const insertInvitedStudent = internalMutation({
     assertDateOfBirth(args.dateOfBirth);
     assertDegree(args.degree); const now = Date.now();
     await assertActiveStudentCapacity(ctx, [args.gymId], plan);
-    return ctx.db.insert("students", {
+    return insertAcademyStudent(ctx, {
       plan,
       guardianEmail: args.guardianEmail?.trim().toLowerCase(),
       clerkUserId: invitedClerkUserId(args), name: args.name.trim(), email: args.email.trim().toLowerCase(),
@@ -225,7 +228,8 @@ export const inviteTeacher = action({
   },
   handler: async (ctx, args): Promise<Id<"teachers">> => {
     if (!(await ctx.auth.getUserIdentity())) throw new Error("Unauthorized");
-    await ctx.runQuery(internal.provisioning.assertInvitationAllowed, { email: args.email, gymId: args.gymId, unityId: args.unityId });
+    const invitation = await ctx.runMutation(internal.provisioning.assertInvitationAllowed, { email: args.email, gymId: args.gymId, unityId: args.unityId });
+    if (!invitation.allowed) throw new ConvexError("Limite de convites atingido. Tente novamente na próxima hora.");
     assertDegree(args.degree);
     const existingClerkUserId = await existingClerkAccount(args.email);
     const invitationId = existingClerkUserId
@@ -288,13 +292,14 @@ export const inviteStudent = action({
   handler: async (ctx, args): Promise<Id<"students">> => {
     if (!(await ctx.auth.getUserIdentity())) throw new Error("Unauthorized");
     rejectPublicStudentPhoto(args.picture);
-    const invitation = await ctx.runQuery(internal.provisioning.assertInvitationAllowed, {
+    const invitation = await ctx.runMutation(internal.provisioning.assertInvitationAllowed, {
       email: args.email, guardianEmail: args.guardianEmail, gymId: args.gymId,
       unityId: args.unityId, studentInvitation: true, plan: args.plan,
     });
     if (args.plan) validateStudentPlan(args.plan);
     assertDateOfBirth(args.dateOfBirth);
     assertDegree(args.degree);
+    if (!invitation.allowed) throw new ConvexError("Limite de convites atingido. Tente novamente na próxima hora.");
     const { redirectUrl: _legacyRedirectUrl, ...profile } = args;
     const access = await prepareStudentAccess(
       args.guardianEmail ?? args.email, args.guardianEmail !== undefined, invitation.pendingInvitationId,
@@ -340,6 +345,7 @@ export const updateInvitedStudent = internalMutation({
       ...await claimStudentPhoto(ctx, args.photoId, [args.gymId], principal.identity.subject, previous.photoId),
       clerkUserId: invitedClerkUserId(args), updatedAt
     });
+    await syncAcademyStudentLinks(ctx, args.studentId, [args.gymId]);
     return args.studentId;
   }
 });
@@ -353,10 +359,11 @@ export const inviteExistingStudent = action({
     assertDateOfBirth(args.dateOfBirth);
     assertDegree(args.degree);
     if (!args.name.trim()) throw new Error("Student name is required");
-    const invitation = await ctx.runQuery(internal.provisioning.assertInvitationAllowed, {
+    const invitation = await ctx.runMutation(internal.provisioning.assertInvitationAllowed, {
       studentId: args.studentId, email: args.email, guardianEmail: args.guardianEmail,
       gymId: args.gymId, unityId: args.unityId, studentInvitation: true, plan: args.plan,
     });
+    if (!invitation.allowed) throw new ConvexError("Limite de convites atingido. Tente novamente na próxima hora.");
     const { redirectUrl: _legacyRedirectUrl, ...profile } = args;
     const access = await prepareStudentAccess(
       args.guardianEmail ?? args.email, args.guardianEmail !== undefined, invitation.pendingInvitationId,

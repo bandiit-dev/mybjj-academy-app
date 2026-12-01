@@ -18,12 +18,14 @@ function context({admin = true, authenticated = true, otherAcademy = false} = {}
     gyms: [{_id:"gym_1"}, {_id:"gym_2"}],
     teachers: admin ? [{_id:"teacher_1",clerkUserId:"owner",userType:"Admin",gymIds:["gym_1"]}] : [],
     students: [{_id:"student_1",clerkUserId:"student_user",gymIds:[otherAcademy?"gym_2":"gym_1"],unityIds:[],plan:{...monthly},userType:"Normal"}],
-    academySelections: [], unities: [], studentPayments: [], monthlyPaymentReminders: []
+    academyStudentLinkState: [{ completedAt: 1 }], academyStudentLinks: [], academySelections: [], unities: [], studentPayments: [], monthlyPaymentReminders: []
   };
   const db = {
     get: async (id: string) => Object.values(tables).flat().find(row=>row._id===id)??null,
     query(table: string) {
-      let rows = tables[table];
+      let rows = table === "academyStudentLinks"
+        ? tables.students.flatMap(student => student.gymIds.map((gymId: string) => ({ gymId, studentId: student._id })))
+        : tables[table];
       const chain = {
         withIndex(_name: string, apply: any) {
           const index = {
@@ -34,6 +36,7 @@ function context({admin = true, authenticated = true, otherAcademy = false} = {}
           apply(index);return chain;
         },
         collect: async ()=>rows,
+        take: async (count: number) => rows.slice(0, count),
         first: async () => rows[0] ?? null,
         paginate: async ({ cursor, numItems }: { cursor: string | null; numItems: number }) => {
           const end = Number(cursor ?? 0) + numItems;

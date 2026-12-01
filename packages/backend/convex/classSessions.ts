@@ -1,3 +1,5 @@
+import { classPhotoRetentionDays } from "./lib/privacy";
+import { reserveAcademyCapacity } from "./lib/academyLimits";
 import { studentPhotoPath } from "./lib/studentPhotos";
 import { ConvexError, v } from "convex/values";
 
@@ -37,14 +39,31 @@ import {
 import { academyToday, addPlanMonths, assertPlanDate } from "./lib/studentPlans";
 import { clearAttendance, writeAttendance } from "./attendance";
 
+const classPhotoRetentionMs = classPhotoRetentionDays * 86_400_000;
+
+function visiblePhoto(log: Doc<"classSessionLogs"> | null, now = Date.now()) {
+  return log?.groupPhotoStorageId && (log.groupPhotoUpdatedAt ?? log._creationTime) > now - classPhotoRetentionMs;
+}
+
 const classSessionStatusValidator = v.union(
   v.literal("Scheduled"),
   v.literal("Cancelled"),
   v.literal("Completed")
 );
 
-function includeSessionDate(sessionDate: string, fromDate: string): boolean {
-  return sessionDate >= fromDate;
+function upcomingLimit(limit?: number) {
+  if (limit === undefined) return 50;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new ConvexError("Informe um limite entre 1 e 100 aulas.");
+  }
+  return limit;
+}
+
+function upcomingSessions(ctx: QueryCtx, gymIds: ReadonlySet<Id<"gyms">>) {
+  const today = toIsoDate();
+  return ctx.db.query("classSessions")
+    .withIndex("by_academy_status_date", q =>
+      q.eq("gymIds", [...gymIds]).eq("status", "Scheduled").gte("sessionDate", today));
 }
 
 export async function sessionsInAcademyScope(
@@ -80,17 +99,9 @@ export const getUpcomingClassSessions = query({
   handler: async (ctx, { limit }) => {
     const { gymIds } = await getAccessibleGymIds(ctx);
 
-    const today = toIsoDate();
-    const scheduled = await ctx.db
-      .query("classSessions")
-      .withIndex("by_status", (q) => q.eq("status", "Scheduled"))
-      .collect();
-
-    return (await sessionsInAcademyScope(ctx, scheduled
-      .filter(session => includeSessionDate(session.sessionDate, today)), gymIds))
-      .sort((a, b) => (a.sessionDate === b.sessionDate ? a.startsAt - b.startsAt : a.sessionDate.localeCompare(b.sessionDate)))
-      .slice(0, limit ?? 50)
-      .map(sessionScheduleEntry);
+    const count = upcomingLimit(limit);
+    const scheduled = await upcomingSessions(ctx, gymIds).take(count);
+    return (await sessionsInAcademyScope(ctx, scheduled, gymIds)).map(sessionScheduleEntry);
   }
 });
 
@@ -106,14 +117,14 @@ export const getSessionsByDate = query({
     if (status) {
       const sessions = await ctx.db
         .query("classSessions")
-        .withIndex("by_sessionDate_status", (q) => q.eq("sessionDate", sessionDate).eq("status", status))
+        .withIndex("by_academy_status_date", q => q.eq("gymIds", [...gymIds]).eq("status", status).eq("sessionDate", sessionDate))
         .collect();
       return (await sessionsInAcademyScope(ctx, sessions, gymIds)).map(sessionScheduleEntry);
     }
 
     const sessions = await ctx.db
       .query("classSessions")
-      .withIndex("by_sessionDate", (q) => q.eq("sessionDate", sessionDate))
+      .withIndex("by_academy_date", q => q.eq("gymIds", [...gymIds]).eq("sessionDate", sessionDate))
       .collect();
     return (await sessionsInAcademyScope(ctx, sessions, gymIds)).map(sessionScheduleEntry);
   }
@@ -133,22 +144,11 @@ export const getTeacherUpcomingSessions = query({
       throw new Error("Teacher not resolved for query");
     }
 
-    const today = toIsoDate();
     const gymIds = new Set([...(principal.teacher?.gymIds ?? []), ...(principal.student?.gymIds ?? [])]);
-
-    const scheduled = await ctx.db
-      .query("classSessions")
-      .withIndex("by_status", (q) => q.eq("status", "Scheduled"))
-      .collect();
-
-    return (await sessionsInAcademyScope(ctx, scheduled
-      .filter(
-        (session) => session.teacherIds.includes(targetTeacherId) &&
-          includeSessionDate(session.sessionDate, today)
-      ), gymIds))
-      .sort((a, b) => (a.sessionDate === b.sessionDate ? a.startsAt - b.startsAt : a.sessionDate.localeCompare(b.sessionDate)))
-      .slice(0, limit ?? 50)
-      .map(sessionScheduleEntry);
+    const count = upcomingLimit(limit);
+    const candidates = (await upcomingSessions(ctx, gymIds).take(500))
+      .filter(session => session.teacherIds.includes(targetTeacherId));
+    return (await sessionsInAcademyScope(ctx, candidates, gymIds)).slice(0, count).map(sessionScheduleEntry);
   }
 });
 
@@ -629,7 +629,7 @@ export const getStaffSessionLog = query({
         .map(toName)
         .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
       leadTeacher: teacherInScope(leadTeacher) ? toName(leadTeacher) : null,
-      groupPhotoUpdatedAt: log?.groupPhotoUpdatedAt ?? null,
+      groupPhotoUpdatedAt: visiblePhoto(log) ? log?.groupPhotoUpdatedAt ?? log?._creationTime ?? null : null,
       notes: log?.notes ?? "",
       viewerTeacherId: staff.teacher?._id ?? null,
       isAdmin: staff.isAdmin,
@@ -827,7 +827,7 @@ async function saveSessionLog(
     ledByTeacherId: teacher._id,
     notes: content,
     updatedAt: now,
-    ...(groupPhotoStorageId ? { groupPhotoStorageId, groupPhotoUpdatedAt: now } : {}),
+    ...(groupPhotoStorageId ? { groupPhotoStorageId, groupPhotoUpdatedAt: Math.max(now, (previous?.groupPhotoUpdatedAt ?? 0) + 1) } : {}),
   };
   if (previous) await ctx.db.patch(previous._id, log);
   else await ctx.db.insert("classSessionLogs", log);
@@ -838,6 +838,10 @@ async function saveSessionLog(
   });
   if (groupPhotoStorageId && previousPhoto && previousPhoto !== groupPhotoStorageId) {
     await ctx.storage.delete(previousPhoto);
+    const identity = await getAuthUserIdentity(ctx);
+    await ctx.db.insert("classPhotoRemovalEvents", {
+      sessionId, gymIds: session.gymIds, reason: "replaced", actorId: identity.subject, removedAt: now,
+    });
   }
 }
 
@@ -846,10 +850,14 @@ export const saveStaffSessionLog = mutation({
   handler: saveSessionLog,
 });
 
-export const authorizeStaffSessionPhoto = internalQuery({
+export const authorizeStaffSessionPhoto = internalMutation({
   args: { sessionId: v.id("classSessions") },
   handler: async (ctx, { sessionId }) => {
-    await staffHistorySession(ctx, sessionId);
+    const { sessionGyms } = await staffHistorySession(ctx, sessionId);
+    const gymId = sessionGyms.values().next().value;
+    if (!gymId) throw new ConvexError("Academia não encontrada.");
+    const identity = await getAuthUserIdentity(ctx);
+    return reserveAcademyCapacity(ctx, "photo", gymId, identity.subject);
   },
 });
 
@@ -861,7 +869,9 @@ export const saveStaffSessionPhoto = internalMutation({
 export const saveStaffSessionLogWithPhoto = action({
   args: { ...sessionLogArgs, base64: v.string() },
   handler: async (ctx, { base64, ...args }): Promise<void> => {
-    await ctx.runQuery(internal.classSessions.authorizeStaffSessionPhoto, { sessionId: args.sessionId });
+    if (!await ctx.runMutation(internal.classSessions.authorizeStaffSessionPhoto, { sessionId: args.sessionId })) {
+      throw new ConvexError("Limite de envio de fotos atingido. Tente novamente na próxima hora.");
+    }
     let bytes;
     try {
       bytes = decodeImageBase64(base64, "image/jpeg");
@@ -878,6 +888,55 @@ export const saveStaffSessionLogWithPhoto = action({
   },
 });
 
+async function removeGroupPhoto(
+  ctx: MutationCtx,
+  log: Doc<"classSessionLogs">,
+  gymIds: Id<"gyms">[],
+  reason: "manual" | "expired",
+  actorId?: string,
+) {
+  if (log.groupPhotoStorageId) {
+    await ctx.storage.delete(log.groupPhotoStorageId);
+    await ctx.db.insert("classPhotoRemovalEvents", {
+      sessionId: log.sessionId, gymIds, reason, actorId, removedAt: Date.now(),
+    });
+  }
+  await ctx.db.patch(log._id, {
+    groupPhotoStorageId: undefined, groupPhotoUpdatedAt: undefined,
+  });
+}
+
+export const removeStaffSessionPhoto = mutation({
+  args: { sessionId: v.id("classSessions"), expectedUploadedAt: v.number() },
+  handler: async (ctx, { sessionId, expectedUploadedAt }) => {
+    const { session } = await staffHistorySession(ctx, sessionId);
+    const log = await sessionLog(ctx, sessionId);
+    if (!log?.groupPhotoStorageId) return;
+    if ((log.groupPhotoUpdatedAt ?? log._creationTime) !== expectedUploadedAt) {
+      throw new ConvexError("A foto foi alterada. Atualize a página e tente novamente.");
+    }
+    const identity = await getAuthUserIdentity(ctx);
+    await removeGroupPhoto(ctx, log, session.gymIds, "manual", identity.subject);
+  },
+});
+
+export const expireClassPhotos = internalMutation({
+  args: {},
+  handler: async ctx => {
+    const cutoff = Date.now() - classPhotoRetentionMs;
+    const logs = await ctx.db.query("classSessionLogs")
+      .withIndex("by_groupPhotoUpdatedAt", q => q.gt("groupPhotoUpdatedAt", undefined).lte("groupPhotoUpdatedAt", cutoff))
+      .take(100);
+    for (const log of logs) {
+      const session = await ctx.db.get(log.sessionId);
+      await removeGroupPhoto(ctx, log, session?.gymIds ?? [], "expired");
+    }
+    if (logs.length) console.info("security.class_photo_retention", { processed: logs.length });
+    if (logs.length === 100) await ctx.scheduler.runAfter(0, internal.classSessions.expireClassPhotos, {});
+    return logs.length;
+  },
+});
+
 export const resolveStaffSessionPhoto = internalQuery({
   args: { sessionId: v.id("classSessions") },
   handler: async (ctx, { sessionId }) => {
@@ -886,7 +945,8 @@ export const resolveStaffSessionPhoto = internalQuery({
     } catch {
       return null;
     }
-    return (await sessionLog(ctx, sessionId))?.groupPhotoStorageId ?? null;
+    const log = await sessionLog(ctx, sessionId);
+    return visiblePhoto(log) ? log?.groupPhotoStorageId ?? null : null;
   },
 });
 
@@ -1012,8 +1072,8 @@ export const getMonthlyTeachingCounts = query({
     const today = academyToday();
     const sessions = await ctx.db
       .query("classSessions")
-      .withIndex("by_sessionDate", (q) =>
-        q.gte("sessionDate", start).lt("sessionDate", end),
+      .withIndex("by_academy_date", q =>
+        q.eq("gymIds", [...staff.gymIds]).gte("sessionDate", start).lt("sessionDate", end),
       )
       .collect();
     const logs = await Promise.all(

@@ -2,7 +2,7 @@
 
 import { api } from "@mybjj/backend/convex/_generated/api";
 import type { Doc, Id } from "@mybjj/backend/convex/_generated/dataModel";
-import { reminderRetentionTrigger } from "@mybjj/backend/convex/lib/privacy";
+import { classPhotoRetentionDays, reminderRetentionTrigger } from "@mybjj/backend/convex/lib/privacy";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { useState, type FormEvent } from "react";
 import {
@@ -480,7 +480,7 @@ export function PrivacyRetention({ gymId }: PrivacyScope) {
         <h2 id="privacy-retention-heading">Tabela de retenção</h2>
         <p>
           Documente os prazos e as exceções. A aprovação registra a versão
-          vigente da regra. A limpeza desta área funciona em modo de simulação.
+          vigente da regra. A prévia de limpeza permite simular o efeito da regra de lembretes.
         </p>
         {rules ? (
           <div className="privacy-table-wrap">
@@ -494,6 +494,14 @@ export function PrivacyRetention({ gymId }: PrivacyScope) {
                 </tr>
               </thead>
               <tbody>
+                {gymId && (
+                  <tr>
+                    <td>Fotos de turma</td>
+                    <td>{classPhotoRetentionDays} dias após o envio</td>
+                    <td>Exclusão automática do arquivo e da referência</td>
+                    <td>Política da plataforma</td>
+                  </tr>
+                )}
                 {rules.map((rule) => (
                   <tr key={rule.category}>
                     <td>

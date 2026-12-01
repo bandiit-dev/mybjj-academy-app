@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as academyLimits from "../academyLimits.js";
+import type * as academyStudents from "../academyStudents.js";
 import type * as attendance from "../attendance.js";
 import type * as billing from "../billing.js";
 import type * as classSessions from "../classSessions.js";
@@ -18,12 +20,15 @@ import type * as graduations from "../graduations.js";
 import type * as gyms from "../gyms.js";
 import type * as http from "../http.js";
 import type * as images from "../images.js";
+import type * as lib_academyLimits from "../lib/academyLimits.js";
+import type * as lib_academyStudents from "../lib/academyStudents.js";
 import type * as lib_accountInvitations from "../lib/accountInvitations.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_ibjjfGraduation from "../lib/ibjjfGraduation.js";
 import type * as lib_imageValidation from "../lib/imageValidation.js";
 import type * as lib_portalBilling from "../lib/portalBilling.js";
 import type * as lib_privacy from "../lib/privacy.js";
+import type * as lib_requestBody from "../lib/requestBody.js";
 import type * as lib_stripeApi from "../lib/stripeApi.js";
 import type * as lib_studentGraduation from "../lib/studentGraduation.js";
 import type * as lib_studentPhotos from "../lib/studentPhotos.js";
@@ -51,6 +56,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  academyLimits: typeof academyLimits;
+  academyStudents: typeof academyStudents;
   attendance: typeof attendance;
   billing: typeof billing;
   classSessions: typeof classSessions;
@@ -61,12 +68,15 @@ declare const fullApi: ApiFromModules<{
   gyms: typeof gyms;
   http: typeof http;
   images: typeof images;
+  "lib/academyLimits": typeof lib_academyLimits;
+  "lib/academyStudents": typeof lib_academyStudents;
   "lib/accountInvitations": typeof lib_accountInvitations;
   "lib/auth": typeof lib_auth;
   "lib/ibjjfGraduation": typeof lib_ibjjfGraduation;
   "lib/imageValidation": typeof lib_imageValidation;
   "lib/portalBilling": typeof lib_portalBilling;
   "lib/privacy": typeof lib_privacy;
+  "lib/requestBody": typeof lib_requestBody;
   "lib/stripeApi": typeof lib_stripeApi;
   "lib/studentGraduation": typeof lib_studentGraduation;
   "lib/studentPhotos": typeof lib_studentPhotos;

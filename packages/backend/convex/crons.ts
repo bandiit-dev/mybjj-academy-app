@@ -9,4 +9,7 @@ crons.daily(
   {},
 );
 
+crons.hourly("limpar cotas vencidas", { minuteUTC: 25 }, internal.academyLimits.prune, {});
+crons.daily("expirar fotos de turma", { hourUTC: 6, minuteUTC: 25 }, internal.classSessions.expireClassPhotos, {});
+
 export default crons;

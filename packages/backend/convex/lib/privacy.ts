@@ -50,4 +50,6 @@ export const platformRetentionCategories = [
   "backups",
   "requests",
 ] as const;
+export const classPhotoRetentionDays = 180;
+
 export const reminderRetentionTrigger = "Fim da janela de reenvio";

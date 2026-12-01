@@ -103,13 +103,18 @@ export async function subscriptionSnapshot(subscriptionId:string) {
   };
 }
 
-export async function verifyStripeSignature(body:string,header:string,secret:string,now=Date.now()) {
+export async function verifyStripeSignature(body:string | Uint8Array,header:string,secret:string,now=Date.now()) {
   const values=header.split(",").map(part=>part.trim().split("="));
   const timestamp=Number(values.find(([key])=>key==="t")?.[1]);
   const signatures=values.filter(([key,value])=>key==="v1"&&/^[0-9a-f]{64}$/i.test(value??"")).map(([,value])=>value);
   if(!Number.isSafeInteger(timestamp)||Math.abs(now/1000-timestamp)>300||!signatures.length) return false;
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
-  const message=new TextEncoder().encode(`${timestamp}.${body}`);
+  const encoder = new TextEncoder();
+  const prefix = encoder.encode(`${timestamp}.`);
+  const payload = typeof body === "string" ? encoder.encode(body) : body;
+  const message = new Uint8Array(prefix.length + payload.length);
+  message.set(prefix);
+  message.set(payload, prefix.length);
   for(const signature of signatures) {
     const bytes=Uint8Array.from(signature.match(/../g)!,value=>parseInt(value,16));
     if(await crypto.subtle.verify("HMAC",key,bytes,message)) return true;

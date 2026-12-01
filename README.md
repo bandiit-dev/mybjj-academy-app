@@ -331,3 +331,38 @@ The class attendance model now uses dated sessions and two dedicated records:
 
 This repository is currently in bootstrap phase with no production data migration required.
 Existing code paths were updated directly to the new model.
+
+## Operação dos controles de segurança
+
+Depois de publicar o backend no ambiente desejado, execute
+`pnpm --filter @mybjj/backend exec convex run academyStudents:backfillLinks '{}'`
+para preencher o índice de mensalidades com os cadastros existentes. Use
+`--prod` para selecionar a produção. A função pode ser executada novamente e
+agenda os lotes seguintes se houver mais registros. Confirme a mensagem
+`security.academy_student_links_backfilled` no Convex antes de liberar a nova
+tela de mensalidades.
+
+A agenda usa índices por academia. O financeiro carrega os alunos em páginas
+de até 40 e calcula os totais após receber todas as páginas. O webhook do Stripe
+aceita até 2.000.000 bytes e verifica a assinatura sobre os bytes originais.
+
+| Operação | Cota por usuário na academia | Cota por academia |
+| --- | --- | --- |
+| Confirmação de convite pelo backend | 60 por hora | 120 por hora |
+| Upload de foto ou logo | 60 por hora | 240 por hora |
+
+As cotas renovam na virada da hora. No Convex, filtre por
+`security.rate_limit`, `security.stripe_payload_limit`,
+`security.stripe_webhook_processing_failed` e
+`security.class_photo_retention`. No Vercel, filtre por
+`security.csp_violation`. O endpoint CSP aceita até 16 KiB e registra uma
+amostra de 10% dos relatórios válidos, somente com as diretivas afetadas.
+O portal usa um nonce CSP por resposta HTML. A landing continua com a política
+ativa compatível com a geração estática e o Google Tag Manager.
+
+As fotos de turma expiram 180 dias após o envio ou a substituição, inclusive
+para fotos existentes. Ao vencer o prazo, a foto deixa de ser servida. A limpeza
+diária elimina o arquivo e a referência. Professores autorizados e admins
+podem remover a foto em **Detalhes da aula**. A tabela `classPhotoRemovalEvents`
+registra a sessão, o motivo, a data e o autor quando houver ação manual.
+A remoção preserva as observações e a frequência da aula.

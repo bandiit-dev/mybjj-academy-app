@@ -1,3 +1,4 @@
+import { readBodyWithinLimit } from "../convex/lib/requestBody";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
@@ -18,7 +19,7 @@ function context({newUser=false, subject="owner"}={}) {
   const tables:Record<string,any[]> = {
     billingAccounts: newUser ? [] : [account()], billingEvents: [],
     teachers: newUser ? [] : [{_id:"teacher_1",clerkUserId:subject,userType:"Admin",gymIds:["gym_1"]}],
-    students:[],gyms:newUser?[]:[{_id:"gym_1"}],unities:[{_id:"unity_1",gymId:"gym_1"}]
+    academyStudentLinks:[],students:[],gyms:newUser?[]:[{_id:"gym_1"}],unities:[{_id:"unity_1",gymId:"gym_1"}]
   };
   const db = {
     get:async(id:string)=>Object.values(tables).flat().find(row=>row._id===id)??null,
@@ -544,4 +545,17 @@ test("checkout resolves unlinked profiles before any Stripe purchase", async () 
     await assert.rejects(handler(stripe.createCheckout)(ctx, {}), /responsável pela assinatura/);
     assert.equal(ctx.tables.billingAccounts.length, 0);
   });
+});
+
+test("the webhook body limit counts streamed bytes before decoding", async () => {
+  const encoded = new TextEncoder().encode("até");
+  const request = (body: Uint8Array, declaredLength?: string) => new Request("https://example.test", {
+    method: "POST",
+    headers: declaredLength ? { "content-length": declaredLength } : {},
+    body,
+  });
+  assert.deepEqual(await readBodyWithinLimit(request(encoded), 4), encoded);
+  assert.equal(await readBodyWithinLimit(request(encoded), 3), null);
+  assert.equal(await readBodyWithinLimit(request(encoded, "2"), 3), null);
+  assert.equal(await readBodyWithinLimit(request(encoded, "10"), 5), null);
 });

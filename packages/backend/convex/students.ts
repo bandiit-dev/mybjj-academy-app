@@ -1,3 +1,4 @@
+import { insertAcademyStudent, syncAcademyStudentLinks } from "./lib/academyStudents";
 import { assertAdminGymScope } from "./lib/auth";
 import { academyStudentDueDay, academyToday, assertActiveStudentCapacity, currentPlanPeriod, getStudentPlan, monthlyPaymentDueDate, studentPlanValidator, validateStudentPlan, withStudentPlan } from "./lib/studentPlans";
 import { mutation, query } from "./_generated/server";
@@ -60,7 +61,7 @@ export const createStudent = mutation({
     const plan = validateStudentPlan(getStudentPlan(args));
     await assertActiveStudentCapacity(ctx, args.gymIds, plan);
 
-    return ctx.db.insert("students", {
+    return insertAcademyStudent(ctx, {
       ...args,
       picture: "",
       ...await claimStudentPhoto(ctx, photoId, args.gymIds, principal.identity.subject),
@@ -144,6 +145,7 @@ export const updateStudent = mutation({
       updatedAt,
     });
 
+    if (patch.gymIds) await syncAcademyStudentLinks(ctx, studentId, patch.gymIds);
     return studentId;
   }
 });
@@ -263,7 +265,7 @@ export const createStudentWithoutAccount = mutation({
     const now = Date.now();
     const plan = validateStudentPlan(getStudentPlan(args));
     await assertActiveStudentCapacity(ctx, [args.gymId], plan);
-    return ctx.db.insert("students", {
+    return insertAcademyStudent(ctx, {
       plan,
       name: args.name.trim(), email: (args.email ?? "").trim().toLowerCase(),
       phone: (args.phone ?? "").trim(), dateOfBirth: args.dateOfBirth,

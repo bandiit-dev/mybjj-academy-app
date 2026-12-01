@@ -39,10 +39,9 @@ const sharesAcademy = (
   item: { gymIds: Doc<"students">["gymIds"] },
 ) => item.gymIds.some((id) => student.gymIds.includes(id));
 
-function sessionsForDate(ctx: Pick<QueryCtx, "db">, date: string) {
-  return ctx.db
-    .query("classSessions")
-    .withIndex("by_sessionDate", (q) => q.eq("sessionDate", date));
+function sessionsForAcademy(ctx: Pick<QueryCtx, "db">, gymIds: Doc<"students">["gymIds"], from: string, through: string) {
+  return ctx.db.query("classSessions").withIndex("by_academy_date", q =>
+    q.eq("gymIds", gymIds).gte("sessionDate", from).lte("sessionDate", through));
 }
 
 async function schedule(
@@ -50,15 +49,16 @@ async function schedule(
   student: Doc<"students">,
   date: string,
   sessions: Doc<"classSessions">[],
+  participationBySession?: ReturnType<typeof cacheParticipation>,
 ) {
-  const moved = await sessionsInAcademyScope(ctx, await movedSessions(ctx, date).collect(), new Set(student.gymIds));
+  const moved = await sessionsInAcademyScope(ctx, await ctx.db.query("classSessions")
+    .withIndex("by_academy_original_date", q => q.eq("gymIds", student.gymIds).eq("originalSessionDate", date))
+    .collect(), new Set(student.gymIds));
   const existingClasses = new Set(
     [...sessions, ...moved].map((session) => session.classId),
   );
-  const templates = (await ctx.db.query("classes").collect()).filter(
-    (template) => template.gymIds.length > 0 &&
-      template.gymIds.every(id => student.gymIds.includes(id)),
-  );
+  const templates = await ctx.db.query("classes")
+    .withIndex("by_academy_scope", q => q.eq("gymIds", student.gymIds)).collect();
   const templateById = new Map(
     templates.map((template) => [template._id, template]),
   );
@@ -113,7 +113,7 @@ async function schedule(
       .sort((a, b) => a.startsAt - b.startsAt)
       .map(async (entry) => {
         const [enrollment, attendance] = entry.sessionId && entry.scheduleStatus !== "Cancelled"
-          ? await participation(ctx, student._id, entry.sessionId)
+          ? await (participationBySession?.(entry.sessionId) ?? participation(ctx, student._id, entry.sessionId))
           : [null, null];
         return {
           classId: entry.classId,
@@ -161,6 +161,18 @@ function participation(
       )
       .unique(),
   ]);
+}
+
+function cacheParticipation(ctx: QueryCtx, studentId: Doc<"students">["_id"]) {
+  const cache = new Map<Doc<"classSessions">["_id"], ReturnType<typeof participation>>();
+  return (sessionId: Doc<"classSessions">["_id"]) => {
+    let record = cache.get(sessionId);
+    if (!record) {
+      record = participation(ctx, studentId, sessionId);
+      cache.set(sessionId, record);
+    }
+    return record;
+  };
 }
 
 async function paymentSummary(
@@ -229,29 +241,21 @@ export const getOverview = query({
       offsetDate(monday, index),
     );
     const sessions = await sessionsInAcademyScope(ctx,
-      await ctx.db
-        .query("classSessions")
-        .withIndex("by_sessionDate", (q) =>
-          q.gte("sessionDate", monday).lte("sessionDate", today),
-        )
-        .collect(), new Set(student.gymIds),
+      await sessionsForAcademy(ctx, student.gymIds, monday, today).collect(), new Set(student.gymIds),
     );
     const todaysSessions = sessions.filter(
       (session) => session.sessionDate === today,
     );
 
+    const participationBySession = cacheParticipation(ctx, student._id);
     const [classes, payments, attended] = await Promise.all([
-      schedule(ctx, student, today, todaysSessions),
+      schedule(ctx, student, today, todaysSessions, participationBySession),
       paymentSummary(ctx, student, today),
       Promise.all(
         sessions
           .filter((session) => session.status !== "Cancelled")
           .map(async (session) => {
-            const [enrollment, attendance] = await participation(
-              ctx,
-              student._id,
-              session._id,
-            );
+            const [enrollment, attendance] = await participationBySession(session._id);
             return isStudentPresent(attendance?.status, enrollment?.status)
               ? session.sessionDate
               : null;
@@ -288,7 +292,7 @@ export const getSchedule = query({
   handler: async (ctx, { date }) => {
     assertPlanDate(date);
     const student = await currentStudent(ctx);
-    const sessions = await sessionsInAcademyScope(ctx, await sessionsForDate(ctx, date).collect(), new Set(student.gymIds));
+    const sessions = await sessionsInAcademyScope(ctx, await sessionsForAcademy(ctx, student.gymIds, date, date).collect(), new Set(student.gymIds));
     return schedule(ctx, student, date, sessions);
   },
 });
@@ -332,8 +336,8 @@ export const confirmClass = mutation({
         !template.gymIds.every(id => student.gymIds.includes(id)))
         throw unavailable();
 
-      const existing = await sessionsForDate(ctx, sessionDate)
-        .filter((q) => q.eq(q.field("classId"), template._id))
+      const existing = await ctx.db.query("classSessions")
+        .withIndex("by_classId_sessionDate", q => q.eq("classId", classId).eq("sessionDate", sessionDate))
         .collect();
       const available = existing.find(
         (session) =>

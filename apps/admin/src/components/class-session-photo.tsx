@@ -2,18 +2,24 @@
 
 import { api } from "@mybjj/backend/convex/_generated/api";
 import type { Id } from "@mybjj/backend/convex/_generated/dataModel";
-import { useAction } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { useEffect, useState } from "react";
+import { toast } from "react-toastify";
+import { ConvexError } from "convex/values";
 import { PortalImage } from "@/components/portal-image";
 
 export function ClassSessionPhoto({
   sessionId,
+  uploadedAt,
   alt,
 }: {
   sessionId: Id<"classSessions">;
+  uploadedAt: number;
   alt: string;
 }) {
   const loadPhoto = useAction(api.classSessions.getStaffSessionPhoto);
+  const removePhoto = useMutation(api.classSessions.removeStaffSessionPhoto);
+  const [removing, setRemoving] = useState(false);
   const [src, setSrc] = useState<string | null>();
 
   useEffect(() => {
@@ -35,6 +41,23 @@ export function ClassSessionPhoto({
       if (url) URL.revokeObjectURL(url);
     };
   }, [loadPhoto, sessionId]);
+
+  async function remove() {
+    if (!window.confirm("Remover a foto da turma?")) return;
+    setRemoving(true);
+    try {
+      await removePhoto({ sessionId, expectedUploadedAt: uploadedAt });
+      toast.success("Foto removida.");
+    } catch (cause) {
+      toast.error(
+        cause instanceof ConvexError && typeof cause.data === "string"
+          ? cause.data
+          : "Não foi possível remover a foto.",
+      );
+    } finally {
+      setRemoving(false);
+    }
+  }
 
   return (
     <section className="academy-card">
@@ -59,6 +82,14 @@ export function ClassSessionPhoto({
         }
         contain
       />
+      <button
+        type="button"
+        className="button secondary"
+        disabled={removing}
+        onClick={() => void remove()}
+      >
+        {removing ? "Removendo…" : "Remover foto"}
+      </button>
     </section>
   );
 }
