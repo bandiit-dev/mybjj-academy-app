@@ -3027,15 +3027,16 @@ button.class-calendar-day:disabled {
   border-radius: 8px;
   background: var(--paper);
 }
-.class-session-photo-trigger {
-  width: 100%;
+.portal-photo-trigger {
+  display: block;
+  flex: none;
   padding: 0;
   border: 0;
   border-radius: 8px;
   background: transparent;
   cursor: zoom-in;
 }
-.class-session-photo-dialog {
+.portal-photo-dialog {
   width: min(1120px, calc(100% - 24px));
   max-width: none;
   max-height: calc(100% - 24px);
@@ -3045,17 +3046,17 @@ button.class-calendar-day:disabled {
   background: white;
   color: var(--ink);
 }
-.class-session-photo-dialog::backdrop {
+.portal-photo-dialog::backdrop {
   background: rgb(0 0 0 / 70%);
 }
-.class-session-photo-dialog > header {
+.portal-photo-dialog > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
 }
-.class-session-photo-expanded {
+.portal-photo-expanded {
   display: grid;
   place-items: center;
   width: 100%;

@@ -3,7 +3,7 @@
 import { api } from "@mybjj/backend/convex/_generated/api";
 import type { Id } from "@mybjj/backend/convex/_generated/dataModel";
 import { useAction } from "convex/react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { PortalImage } from "@/components/portal-image";
 
 export function ClassSessionPhoto({
@@ -15,8 +15,6 @@ export function ClassSessionPhoto({
 }) {
   const loadPhoto = useAction(api.classSessions.getStaffSessionPhoto);
   const [src, setSrc] = useState<string | null>();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const dialogTitle = useId();
 
   useEffect(() => {
     let active = true;
@@ -38,75 +36,29 @@ export function ClassSessionPhoto({
     };
   }, [loadPhoto, sessionId]);
 
-  const photo = (
-    <PortalImage
-      className="class-session-group-photo"
-      src={src ?? undefined}
-      alt={alt}
-      fallback={
-        src === undefined ? (
-          <span className="empty-copy" role="status">
-            Carregando foto...
-          </span>
-        ) : (
-          <span className="empty-copy">Não foi possível carregar a foto.</span>
-        )
-      }
-      contain
-    />
-  );
-
   return (
     <section className="academy-card">
       <header>
         <h2>Foto da turma</h2>
       </header>
-      {src ? (
-        <>
-          <button
-            className="class-session-photo-trigger"
-            type="button"
-            aria-label="Ampliar foto da turma"
-            aria-haspopup="dialog"
-            onClick={() => dialog.current?.showModal()}
-          >
-            {photo}
-          </button>
-          <dialog
-            ref={dialog}
-            className="class-session-photo-dialog"
-            aria-labelledby={dialogTitle}
-            onClick={(event) => {
-              if (event.target === event.currentTarget)
-                event.currentTarget.close();
-            }}
-          >
-            <header>
-              <h2 id={dialogTitle}>Foto da turma</h2>
-              <button
-                className="button secondary"
-                type="button"
-                onClick={() => dialog.current?.close()}
-              >
-                Fechar
-              </button>
-            </header>
-            <PortalImage
-              className="class-session-photo-expanded"
-              src={src}
-              alt={alt}
-              fallback={
-                <span className="empty-copy">
-                  Não foi possível carregar a foto.
-                </span>
-              }
-              contain
-            />
-          </dialog>
-        </>
-      ) : (
-        photo
-      )}
+      <PortalImage
+        className="class-session-group-photo"
+        src={src ?? undefined}
+        alt={alt}
+        expandTitle="Foto da turma"
+        fallback={
+          src === undefined ? (
+            <span className="empty-copy" role="status">
+              Carregando foto...
+            </span>
+          ) : (
+            <span className="empty-copy">
+              Não foi possível carregar a foto.
+            </span>
+          )
+        }
+        contain
+      />
     </section>
   );
 }

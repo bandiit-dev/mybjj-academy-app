@@ -4,7 +4,14 @@ import { api } from "@mybjj/backend/convex/_generated/api";
 import type { Id } from "@mybjj/backend/convex/_generated/dataModel";
 import { useAction, useConvexAuth } from "convex/react";
 import Image from "next/image";
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 
 type PortalImageProps = {
   src?: string;
@@ -12,6 +19,7 @@ type PortalImageProps = {
   fallback: ReactNode;
   alt?: string;
   contain?: boolean;
+  expandTitle?: string;
 };
 
 export function PortalImage(props: PortalImageProps) {
@@ -89,11 +97,12 @@ function PortalImageFrame({
   fallback,
   alt = "",
   contain = false,
+  expandTitle,
   frameRef,
 }: PortalImageProps & { frameRef?: Ref<HTMLSpanElement> }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
-  return (
+  const thumbnail = (
     <span
       ref={frameRef}
       className={`${className} portal-image${contain ? " portal-image-contain" : ""}`}
@@ -111,5 +120,70 @@ function PortalImageFrame({
         fallback
       )}
     </span>
+  );
+  return src && !failed && expandTitle ? (
+    <PhotoDialog src={src} title={expandTitle} alt={alt}>
+      {thumbnail}
+    </PhotoDialog>
+  ) : (
+    thumbnail
+  );
+}
+
+function PhotoDialog({
+  src,
+  title,
+  alt,
+  children,
+}: {
+  src: string;
+  title: string;
+  alt: string;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  return (
+    <>
+      <button
+        className="portal-photo-trigger"
+        type="button"
+        aria-label={`Ampliar ${title.toLocaleLowerCase("pt-BR")}`}
+        aria-haspopup="dialog"
+        onClick={() => dialog.current?.showModal()}
+      >
+        {children}
+      </button>
+      <dialog
+        ref={dialog}
+        className="portal-photo-dialog"
+        aria-labelledby={titleId}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+      >
+        <header>
+          <h2 id={titleId}>{title}</h2>
+          <button
+            className="button secondary"
+            type="button"
+            onClick={() => dialog.current?.close()}
+          >
+            Fechar
+          </button>
+        </header>
+        <PortalImageFrame
+          className="portal-photo-expanded"
+          src={src}
+          alt={alt}
+          fallback={
+            <span className="empty-copy">
+              Não foi possível carregar a foto.
+            </span>
+          }
+          contain
+        />
+      </dialog>
+    </>
   );
 }

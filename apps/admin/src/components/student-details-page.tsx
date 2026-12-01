@@ -445,6 +445,8 @@ export function StudentDetailsPage({
               <header className="student-detail-heading">
                 <PortalImage
                   src={details.student.picture}
+                  alt={`Foto de ${details.student.name}`}
+                  expandTitle="Foto do aluno"
                   className="professor-avatar"
                   fallback={details.student.name.slice(0, 2).toUpperCase()}
                 />
@@ -468,6 +470,8 @@ export function StudentDetailsPage({
                 <div className="student-detail-heading">
                   <PortalImage
                     src={student.picture}
+                    alt={`Foto de ${student.name}`}
+                    expandTitle="Foto do aluno"
                     className="professor-avatar"
                     fallback={student.name.slice(0, 2).toUpperCase()}
                   />
