@@ -2746,6 +2746,11 @@ select:focus-visible {
 }
 
 .student-sidebar-profile {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
   color: white;
   text-decoration: none;
 }

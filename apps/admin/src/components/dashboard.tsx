@@ -119,61 +119,73 @@ function Sidebar({
             </Link>
           ))}
         </nav>
-        {student ? (
-          <Link
-            href="/aluno/perfil"
-            className="sidebar-profile student-sidebar-profile"
-            onClick={close}
-          >
-            <PortalImage
-              src={student.picture}
-              className="student-sidebar-avatar"
-              fallback={student.name.trim().charAt(0).toUpperCase() || "A"}
-            />
-            <span>
-              <strong>{student.name}</strong>
-              <small>Faixa {student.beltLabel}</small>
-            </span>
-          </Link>
-        ) : (
-          <div className="sidebar-profile">
-            <UserButton
-              afterSignOutUrl="/"
-              appearance={{ elements: { avatarBox: "sidebar-user-avatar" } }}
-            />
-            <span>
-              <strong>
-                {user?.fullName ??
-                  user?.primaryEmailAddress?.emailAddress ??
-                  (privacyOnly ? "Privacidade" : teacher ? "Professor" : "Admin")}
-              </strong>
-              <small>{privacyOnly ? "Privacidade" : teacher ? "Professor" : "Administrador"}</small>
-            </span>
-            <SignOutButton redirectUrl="/">
-              <button
-                className="sidebar-logout"
-                type="button"
-                title="Sair"
-                aria-label="Sair da conta"
+        <div className="sidebar-profile">
+          {student ? (
+            <Link
+              href="/aluno/perfil"
+              className="student-sidebar-profile"
+              onClick={close}
+            >
+              <PortalImage
+                src={student.picture}
+                className="student-sidebar-avatar"
+                fallback={student.name.trim().charAt(0).toUpperCase() || "A"}
+              />
+              <span>
+                <strong>{student.name}</strong>
+                <small>Faixa {student.beltLabel}</small>
+              </span>
+            </Link>
+          ) : (
+            <>
+              <UserButton
+                afterSignOutUrl="/"
+                appearance={{ elements: { avatarBox: "sidebar-user-avatar" } }}
+              />
+              <span>
+                <strong>
+                  {user?.fullName ??
+                    user?.primaryEmailAddress?.emailAddress ??
+                    (privacyOnly
+                      ? "Privacidade"
+                      : teacher
+                        ? "Professor"
+                        : "Admin")}
+                </strong>
+                <small>
+                  {privacyOnly
+                    ? "Privacidade"
+                    : teacher
+                      ? "Professor"
+                      : "Administrador"}
+                </small>
+              </span>
+            </>
+          )}
+          <SignOutButton redirectUrl="/">
+            <button
+              className="sidebar-logout"
+              type="button"
+              title="Sair"
+              aria-label="Sair da conta"
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
               >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                  <path d="m16 17 5-5-5-5M21 12H9" />
-                </svg>
-              </button>
-            </SignOutButton>
-          </div>
-        )}
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <path d="m16 17 5-5-5-5M21 12H9" />
+              </svg>
+            </button>
+          </SignOutButton>
+        </div>
       </aside>
     </>
   );
@@ -314,6 +326,51 @@ function MonthlyTeachingPanel({
   );
 }
 
+const dashboardPageSize = 10;
+
+function useDashboardPage(total: number) {
+  const [requestedPage, setPage] = useState(0);
+  const pageCount = Math.max(1, Math.ceil(total / dashboardPageSize));
+  const page = Math.min(requestedPage, pageCount - 1);
+  const start = page * dashboardPageSize;
+  return { page, pageCount, start, setPage };
+}
+
+function DashboardPagination({
+  label,
+  pagination,
+}: {
+  label: string;
+  pagination: ReturnType<typeof useDashboardPage>;
+}) {
+  const { page, pageCount, setPage } = pagination;
+  if (pageCount <= 1) return null;
+
+  return (
+    <footer className="students-pagination">
+      <span aria-live="polite">
+        Página {page + 1} de {pageCount}
+      </span>
+      <nav aria-label={label}>
+        <button
+          type="button"
+          disabled={page === 0}
+          onClick={() => setPage(page - 1)}
+        >
+          Anterior
+        </button>
+        <button
+          type="button"
+          disabled={page === pageCount - 1}
+          onClick={() => setPage(page + 1)}
+        >
+          Próxima
+        </button>
+      </nav>
+    </footer>
+  );
+}
+
 export function Dashboard() {
   const students = useQuery(api.students.getAllStudents, {});
   const teachers = useQuery(api.teachers.getAllTeachers);
@@ -345,6 +402,10 @@ export function Dashboard() {
         a.name.localeCompare(b.name, "pt-BR"),
       ),
     [students],
+  );
+  const studentPage = useDashboardPage(sortedStudents.length);
+  const classPage = useDashboardPage(
+    teachers && units ? (classes?.length ?? 0) : 0,
   );
   const activeStudents = students?.filter(
     (student) => getStudentPlan(student).isActive,
@@ -420,39 +481,48 @@ export function Dashboard() {
                       </tr>
                     </thead>
                     <tbody>
-                      {sortedStudents.map((student) => {
-                        const plan = getStudentPlan(student);
-                        return (
-                          <tr key={student._id}>
-                            <td>
-                              <div className="student-identity">
-                                <PortalImage
-                                  src={student.picture}
-                                  className="professor-avatar"
-                                  fallback={student.name
-                                    .slice(0, 2)
-                                    .toUpperCase()}
-                                />
-                                <Link href={`/alunos/${student._id}`}>
-                                  <strong>{student.name}</strong>
-                                </Link>
-                              </div>
-                            </td>
-                            <td>{plan.type}</td>
-                            <td>
-                              <span
-                                className={`student-status ${plan.isActive ? "active" : "inactive"}`}
-                              >
-                                {plan.isActive ? "Ativo" : "Inativo"}
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                      {sortedStudents
+                        .slice(
+                          studentPage.start,
+                          studentPage.start + dashboardPageSize,
+                        )
+                        .map((student) => {
+                          const plan = getStudentPlan(student);
+                          return (
+                            <tr key={student._id}>
+                              <td>
+                                <div className="student-identity">
+                                  <PortalImage
+                                    src={student.picture}
+                                    className="professor-avatar"
+                                    fallback={student.name
+                                      .slice(0, 2)
+                                      .toUpperCase()}
+                                  />
+                                  <Link href={`/alunos/${student._id}`}>
+                                    <strong>{student.name}</strong>
+                                  </Link>
+                                </div>
+                              </td>
+                              <td>{plan.type}</td>
+                              <td>
+                                <span
+                                  className={`student-status ${plan.isActive ? "active" : "inactive"}`}
+                                >
+                                  {plan.isActive ? "Ativo" : "Inativo"}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
                     </tbody>
                   </table>
                 </div>
               )}
+              <DashboardPagination
+                label="Paginação de alunos"
+                pagination={studentPage}
+              />
             </section>
             <section className="panel dashboard-classes-panel">
               <header>
@@ -485,50 +555,59 @@ export function Dashboard() {
                       </tr>
                     </thead>
                     <tbody>
-                      {classes.map((item) => (
-                        <tr key={item._id}>
-                          <td>
-                            <Link
-                              href={`/aulas/${item._id}/editar`}
-                              title="Editar aula"
-                            >
-                              <strong>
-                                {item.classType} ·{" "}
-                                {item.level === "Beginner"
-                                  ? "Iniciantes"
-                                  : "Avançados"}
-                              </strong>
-                            </Link>
-                          </td>
-                          <td>
-                            {item.teacherIds
-                              .map((id) => teacherById.get(id))
-                              .filter(Boolean)
-                              .join(", ") || "—"}
-                          </td>
-                          <td>
-                            {item.unityIds
-                              .map((id) => unitById.get(id))
-                              .filter(Boolean)
-                              .join(", ") || "—"}
-                          </td>
-                          <td>
-                            <div className="weekday-list">
-                              {item.weekDays.map((day) => (
-                                <span key={day}>{weekDayLabels[day]}</span>
-                              ))}
-                            </div>
-                          </td>
-                          <td>
-                            <strong>{item.startHour}</strong>
-                            <small>{item.duration}</small>
-                          </td>
-                        </tr>
-                      ))}
+                      {classes
+                        .slice(
+                          classPage.start,
+                          classPage.start + dashboardPageSize,
+                        )
+                        .map((item) => (
+                          <tr key={item._id}>
+                            <td>
+                              <Link
+                                href={`/aulas/${item._id}/editar`}
+                                title="Editar aula"
+                              >
+                                <strong>
+                                  {item.classType} ·{" "}
+                                  {item.level === "Beginner"
+                                    ? "Iniciantes"
+                                    : "Avançados"}
+                                </strong>
+                              </Link>
+                            </td>
+                            <td>
+                              {item.teacherIds
+                                .map((id) => teacherById.get(id))
+                                .filter(Boolean)
+                                .join(", ") || "—"}
+                            </td>
+                            <td>
+                              {item.unityIds
+                                .map((id) => unitById.get(id))
+                                .filter(Boolean)
+                                .join(", ") || "—"}
+                            </td>
+                            <td>
+                              <div className="weekday-list">
+                                {item.weekDays.map((day) => (
+                                  <span key={day}>{weekDayLabels[day]}</span>
+                                ))}
+                              </div>
+                            </td>
+                            <td>
+                              <strong>{item.startHour}</strong>
+                              <small>{item.duration}</small>
+                            </td>
+                          </tr>
+                        ))}
                     </tbody>
                   </table>
                 </div>
               )}
+              <DashboardPagination
+                label="Paginação de aulas"
+                pagination={classPage}
+              />
             </section>
             <GraduationDashboard students={students} />
           </div>
