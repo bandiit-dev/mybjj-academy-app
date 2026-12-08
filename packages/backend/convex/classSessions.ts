@@ -252,15 +252,31 @@ async function scheduleOccurrence(ctx: Pick<QueryCtx, "db" | "auth">, classId: I
   const staff = await getClassStaff(ctx);
   const template = await ctx.db.get(classId);
   if (!template || !staffHasClassScope(staff, template)) return null;
+  return resolveScheduleOccurrence(ctx, template, staff, date);
+}
 
+async function resolveScheduleOccurrence(
+  ctx: Pick<QueryCtx, "db">,
+  template: Doc<"classes">,
+  staff: Awaited<ReturnType<typeof getClassStaff>>,
+  date: string,
+) {
+  const classId = template._id;
   const [actual, moved] = await Promise.all([
     sessionsOnClassDate(ctx, classId, date).collect(),
     movedSessions(ctx, date, classId).collect(),
   ]);
-  const matches = [...actual, ...moved.filter(row => row.sessionDate !== date)];
-  const assigned = staff.isAdmin || template.teacherIds.some(id => id === staff.teacher?._id);
-  const visible = matches.filter(row =>
-    sessionMatchesClassScope(row, template) && staffCanManageSession(staff, row),
+  const matches = [
+    ...actual,
+    ...moved.filter((row) => row.sessionDate !== date),
+  ];
+  const assigned =
+    staff.isAdmin ||
+    template.teacherIds.some((id) => id === staff.teacher?._id);
+  const visible = matches.filter(
+    (row) =>
+      sessionMatchesClassScope(row, template) &&
+      staffCanManageSession(staff, row),
   );
   if (!assigned && !visible.length) return null;
   if (matches.length > 1) return { kind: "ambiguous" as const };
@@ -268,7 +284,8 @@ async function scheduleOccurrence(ctx: Pick<QueryCtx, "db" | "auth">, classId: I
   const session = matches[0];
   if (session && !sessionMatchesClassScope(session, template)) return null;
   const gymIds = session?.gymIds ?? template.gymIds;
-  if (!gymIds.length || !gymIds.every(id => staff.gymIds.has(id))) return null;
+  if (!gymIds.length || !gymIds.every((id) => staff.gymIds.has(id)))
+    return null;
   const time = session ?? recurringTime(template, date);
   if (!time || time.endsAt === null) return null;
   return {
@@ -523,6 +540,216 @@ export const getStaffClassCalendar = query({
       }
     }
     return dates;
+  },
+});
+
+export const getStaffClassMonthSummary = query({
+  args: { classId: v.id("classes"), month: v.string() },
+  handler: async (ctx, { classId, month }) => {
+    const start = month + "-01";
+    assertPlanDate(start);
+    const end = addPlanMonths(start, 1);
+    const staff = await getClassStaff(ctx);
+    const template = await ctx.db.get(classId);
+    if (!template || !staffHasClassScope(staff, template)) return [];
+
+    const sessions = await ctx.db
+      .query("classSessions")
+      .withIndex("by_classId_sessionDate", (q) =>
+        q
+          .eq("classId", classId)
+          .gte("sessionDate", start)
+          .lt("sessionDate", end),
+      )
+      .collect();
+    const now = Date.now();
+    return Promise.all(
+      sessions
+        .filter(
+          (session) =>
+            session.startsAt <= now &&
+            sessionMatchesClassScope(session, template) &&
+            session.gymIds.every((id) => staff.gymIds.has(id)) &&
+            staffCanManageSession(staff, session),
+        )
+        .map(async (session) => {
+          const [log, attendance, enrollments] = await Promise.all([
+            sessionLog(ctx, session._id),
+            ctx.db
+              .query("attendance")
+              .withIndex("by_classSessionId", (q) =>
+                q.eq("classSessionId", session._id),
+              )
+              .collect(),
+            ctx.db
+              .query("enrollments")
+              .withIndex("by_classSessionId", (q) =>
+                q.eq("classSessionId", session._id),
+              )
+              .collect(),
+          ]);
+          const teacherIds = log ? [log.ledByTeacherId] : session.teacherIds;
+          const teachers = await Promise.all(
+            teacherIds.map((id) => ctx.db.get(id)),
+          );
+          const statuses = new Map<
+            Id<"students">,
+            "Present" | "Absent" | "Confirmed"
+          >();
+          for (const row of enrollments) {
+            if (row.status === "Confirmed")
+              statuses.set(row.studentId, "Confirmed");
+          }
+          for (const row of attendance) statuses.set(row.studentId, row.status);
+          const students = await Promise.all(
+            [...statuses].map(async ([id, status]) => ({
+              student: await ctx.db.get(id),
+              status,
+            })),
+          );
+          const valid = students.filter(({ student }) =>
+            student?.gymIds.some((id) => session.gymIds.includes(id)),
+          );
+          return {
+            id: session._id,
+            teacherNames: teachers.flatMap((teacher) =>
+              teacher?.gymIds.some((id) => session.gymIds.includes(id))
+                ? [teacher.name]
+                : [],
+            ),
+            present: valid.filter((row) => row.status === "Present").length,
+            pending: valid.filter((row) => row.status === "Confirmed").length,
+          };
+        }),
+    );
+  },
+});
+
+export const getStaffUpcomingOccurrences = query({
+  args: { classId: v.id("classes"), refreshDay: v.string() },
+  handler: async (ctx, { classId }) => {
+    const template = await ctx.db.get(classId);
+    const staff = await getClassStaff(ctx);
+    if (!template || !staffHasClassScope(staff, template)) return [];
+    const now = Date.now();
+    const dates = Array.from({ length: 28 }, (_, i) =>
+      academyToday(now + i * 86_400_000),
+    );
+    const occurrences = await Promise.all(
+      dates.map(async (date) => {
+        const result = await resolveScheduleOccurrence(
+          ctx,
+          template,
+          staff,
+          date,
+        );
+        if (
+          result?.kind !== "occurrence" ||
+          !result.canManage ||
+          result.startsAt <= now ||
+          (result.session && result.session.status !== "Scheduled") ||
+          (result.session && result.session.sessionDate !== date)
+        )
+          return null;
+        return {
+          date,
+          startsAt: result.startsAt,
+          endsAt: result.endsAt,
+          teacherIds: result.session?.teacherIds ?? template.teacherIds,
+          gymIds: result.gymIds,
+        };
+      }),
+    );
+    const visible = occurrences.filter((row) => row !== null).slice(0, 3);
+    const teachers = new Map(
+      await Promise.all(
+        [...new Set(visible.flatMap((row) => row.teacherIds))].map(
+          async (id) => [id, await ctx.db.get(id)] as const,
+        ),
+      ),
+    );
+    return visible.map(({ gymIds, teacherIds, ...row }) => ({
+      ...row,
+      teacherNames: teacherIds.flatMap((id) => {
+        const teacher = teachers.get(id);
+        return teacher?.gymIds.some((gymId) => gymIds.includes(gymId))
+          ? [teacher.name]
+          : [];
+      }),
+    }));
+  },
+});
+
+export const getTeacherNextToday = query({
+  args: { refreshMinute: v.number() },
+  handler: async (ctx) => {
+    const staff = await getClassStaff(ctx);
+    if (!staff.teacher) return null;
+    const teacherId = staff.teacher._id;
+    const now = Date.now();
+    const today = academyToday(now);
+    const gymIds = [...staff.gymIds];
+    const [templates, actual, moved] = await Promise.all([
+      ctx.db
+        .query("classes")
+        .withIndex("by_academy_scope", (q) => q.eq("gymIds", gymIds))
+        .collect(),
+      ctx.db
+        .query("classSessions")
+        .withIndex("by_academy_date", (q) =>
+          q.eq("gymIds", gymIds).eq("sessionDate", today),
+        )
+        .collect(),
+      ctx.db
+        .query("classSessions")
+        .withIndex("by_academy_original_date", (q) =>
+          q.eq("gymIds", gymIds).eq("originalSessionDate", today),
+        )
+        .collect(),
+    ]);
+    const occupied = new Set([...actual, ...moved].map((row) => row.classId));
+    const upcoming = templates
+      .flatMap((template) => {
+        const sessions = actual.filter(
+          (row) =>
+            row.classId === template._id &&
+            row.status === "Scheduled" &&
+            row.startsAt > now &&
+            row.teacherIds.includes(teacherId) &&
+            sessionMatchesClassScope(row, template),
+        );
+        if (
+          !occupied.has(template._id) &&
+          template.teacherIds.includes(teacherId)
+        ) {
+          const time = recurringTime(template, today);
+          if (time?.endsAt && time.startsAt > now)
+            return [{ template, ...time, endsAt: time.endsAt }];
+        }
+        return sessions.map(({ startsAt, endsAt }) => ({
+          template,
+          startsAt,
+          endsAt,
+        }));
+      })
+      .sort((a, b) => a.startsAt - b.startsAt)[0];
+    if (!upcoming) return null;
+    const { template, startsAt, endsAt } = upcoming;
+    const units = await Promise.all(
+      template.unityIds.map((id) => ctx.db.get(id)),
+    );
+    return {
+      classId: template._id,
+      classType: template.classType,
+      title: classTitle(template),
+      startsAt,
+      endsAt,
+      units: units.flatMap((unit) =>
+        unit?.gymId && staff.gymIds.has(unit.gymId)
+          ? [unit.name || unit.address]
+          : [],
+      ),
+    };
   },
 });
 

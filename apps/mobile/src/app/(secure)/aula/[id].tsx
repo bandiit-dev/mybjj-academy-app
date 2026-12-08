@@ -7,7 +7,7 @@ export default function Route() {
   const { id } = useLocalSearchParams<{ id: Id<"classes"> }>();
   return (
     <Access>
-      <Stack.Screen options={{ title: "Aula" }} />
+      <Stack.Screen options={{ headerShown: false }} />
       <ClassHistory id={id} />
     </Access>
   );

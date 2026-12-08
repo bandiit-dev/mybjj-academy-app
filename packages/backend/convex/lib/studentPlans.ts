@@ -23,6 +23,18 @@ export const studentPlanValidator = v.object({
 });
 export type StudentPlan = Infer<typeof studentPlanValidator>;
 
+export async function loadStudentBillingUnit(
+  ctx: QueryCtx,
+  student: Doc<"students">,
+  gymId: Id<"gyms"> | undefined,
+) {
+  if (!gymId) return;
+  for (const unityId of student.unityIds) {
+    const unit = await ctx.db.get(unityId);
+    if (unit?.gymId === gymId) return unit;
+  }
+}
+
 export function studentPlanAmount(plan: StudentPlan, unitPrices?: UnitPlanPrices) {
   return plan.amountCents ?? unitPrices?.[plan.type];
 }

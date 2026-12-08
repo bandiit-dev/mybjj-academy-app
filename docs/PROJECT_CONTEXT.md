@@ -1,6 +1,6 @@
 # My BJJ Academy product context
 
-Last updated **2026-12-08** · implementation reviewed at `f5e3ece681baca8f69224fd48763ec2a477ed8dc`.
+Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the current native design changes.
 
 ## Product and audience
 
@@ -33,7 +33,7 @@ An academy owner can start a seven-day card-free trial with up to 25 active stud
 
 The repository includes a public marketing site, a responsive web portal and a native iOS/Android app. The web and native clients use Convex for operational data and Clerk for identity. The site and portal use Next.js. The mobile app uses Expo and React Native. Resend sends tuition reminder emails. GA4 through Google Tag Manager measures opted-in landing interactions. The web hosting configuration targets Vercel.
 
-The native app sends subscription management to the web and has no privacy workspace. Native release and device coverage require verification. Tuition entry is manual. No PIX reconciliation, Wellhub or TotalPass integration, WhatsApp reminders or face recognition workflow was found in the analyzed code. Production configuration, availability and adoption require verification separately from repository behavior.
+The native app sends subscription management to the web and has no privacy workspace. The App Version designs cover native launch, teacher home and history, class history and editing, occurrence changes, staff and academy management, and student home and profile. Native release and physical device coverage require verification. Tuition entry is manual. No PIX reconciliation, Wellhub or TotalPass integration, WhatsApp reminders or face recognition workflow was found in the analyzed code. Production configuration, availability and adoption require verification separately from repository behavior.
 
 ## Terminology
 

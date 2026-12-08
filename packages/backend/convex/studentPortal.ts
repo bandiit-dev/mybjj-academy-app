@@ -13,8 +13,10 @@ import {
   assertPlanDate,
   currentPlanPeriod,
   getStudentPlan,
+  loadStudentBillingUnit,
   monthlyPaymentDueDate,
   paymentKey,
+  studentPlanAmount,
 } from "./lib/studentPlans";
 import { toIsoDate } from "./lib/validators";
 
@@ -179,6 +181,7 @@ async function paymentSummary(
   ctx: QueryCtx,
   student: Doc<"students">,
   today: string,
+  unit: Doc<"unities"> | undefined,
 ) {
   const plan = getStudentPlan(student, today);
   const [records, dueDay] = await Promise.all([
@@ -216,6 +219,7 @@ async function paymentSummary(
 
   return {
     type: plan.type,
+    amountCents: studentPlanAmount(plan, unit?.studentPlanPrices) ?? null,
     status: !plan.isActive
       ? ("inactive" as const)
       : coveredThrough
@@ -248,9 +252,10 @@ export const getOverview = query({
     );
 
     const participationBySession = cacheParticipation(ctx, student._id);
+    const unit = await loadStudentBillingUnit(ctx, student, student.gymIds[0]);
     const [classes, payments, attended] = await Promise.all([
       schedule(ctx, student, today, todaysSessions, participationBySession),
-      paymentSummary(ctx, student, today),
+      paymentSummary(ctx, student, today, unit),
       Promise.all(
         sessions
           .filter((session) => session.status !== "Cancelled")
@@ -268,6 +273,7 @@ export const getOverview = query({
       profile: {
         studentId: student._id,
         name: student.name,
+        unitName: unit?.name || unit?.address || null,
         picture: studentPhotoPath(student),
         belt: student.belt,
         degree: student.degree,

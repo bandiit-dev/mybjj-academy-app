@@ -1,6 +1,6 @@
 # API reference
 
-Last updated **2026-12-08** · implementation reviewed at `f5e3ece681baca8f69224fd48763ec2a477ed8dc`.
+Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the current native design changes.
 
 ## Clients and contracts
 
@@ -55,8 +55,11 @@ Access abbreviations below refer to the selected academy with an eligible platfo
 | `getClassSessionDetail` | query · Academy member | `classSessionId: Id<classSessions>` | Schedule, template, teachers, academy and units. Roster projected for assigned staff or participation for student self. |
 | `getStaffScheduleOccurrence` | query · Staff | `classId: Id<classes>, date: string` | Occurrence with date, times, staff and revision, ambiguous marker or null. Supports future changes. |
 | `changeStaffScheduleOccurrence` | mutation · Authorized staff | `classId: Id<classes>, date: string, sessionId: Id<classSessions> \| null, revision: number \| null, change: { type: "cancel" } \| { type: "update", date: string, startTime: string, substituteTeacherId?: Id<teachers> \| null }` | Saves a single future override. Validates revision, duplicate date, eligibility and substitute. |
-| `getStaffClassHistory` | query · Staff | `classId: Id<classes>` | Class metadata, teacher/unit labels and session entries with persisted and pending records, or null. |
+| `getStaffClassHistory` | query · Staff | `classId: Id<classes>` | Class title, access flags, next schedule date and scoped recorded or pending session entries, or null. |
 | `getStaffClassCalendar` | query · Staff | `classId: Id<classes>, month: string` | Date and status rows for the requested month. Dates remain scoped to the class. |
+| `getStaffClassMonthSummary` | query · Staff with session access | `classId: Id<classes>, month: string` | Past session IDs, scoped teacher names, verified present counts and outstanding confirmations for the month. |
+| `getStaffUpcomingOccurrences` | query · Staff with occurrence edit access | `classId: Id<classes>, refreshDay: string` | Up to three upcoming editable dates from the next 28 days, with times and scoped teacher names. |
+| `getTeacherNextToday` | query · Current teacher | `refreshMinute: number` | Earliest remaining assigned class today with its unit and schedule, or null. Skips cancelled and moved-from slots. |
 | `getStaffSessionLog` | query · Assigned staff | `sessionId: Id<classSessions>` | Session, scoped roster, eligible teachers, notes and photo state. |
 | `markStaffSessionPresence` | mutation · Assigned staff | `sessionId: Id<classSessions>, studentId: Id<students>` | Adds one academy student as Present. |
 | `markStaffSessionPresences` | mutation · Assigned staff | `sessionId: Id<classSessions>, studentIds: Id<students>[]` | Adds an academy roster selection as Present. |
@@ -205,7 +208,7 @@ Access abbreviations below refer to the selected academy with an eligible platfo
 
 | Operation | Kind and access | Arguments | Result and behavior |
 | --- | --- | --- | --- |
-| `getOverview` | query · Student self | `refreshDay: string` | Today, profile, week totals/days, scheduled classes and tuition summary. |
+| `getOverview` | query · Student self | `refreshDay: string` | Today, profile with selected academy unit name, week totals and days, scheduled classes and tuition status, dates and price in cents per plan period. |
 | `getSchedule` | query · Student self | `date: string` | Eligible schedule rows for a validated calendar date. |
 | `confirmClass` | mutation · Student self | `studentId?: Id<students>, sessionId?: Id<classSessions>, classId?: Id<classes>, date?: string` | Enrollment ID and status. Pass a session ID or template and optional date, through today. |
 

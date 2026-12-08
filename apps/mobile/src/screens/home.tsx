@@ -1,3 +1,23 @@
+import { useUser } from "@clerk/expo";
+import { AppState, Pressable, View } from "react-native";
+import {
+  AccountIndicator,
+  AccountSelector,
+  AccountSignOut,
+} from "@/components/app-account";
+import {
+  AppAvatar,
+  AppBadge,
+  AppButton,
+  AppCard,
+  AppHeader,
+  AppPage,
+  AppText,
+  Art,
+  Symbol,
+  appColors,
+  appLayout,
+} from "@/components/app-version";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -18,10 +38,11 @@ import {
   dateLabel,
   cash,
   hour,
+  monthName,
   useToday,
   type Id,
 } from "@/lib/data";
-import { Profiles, useProfile } from "@/lib/session";
+import { useProfile } from "@/lib/session";
 import { StudentHome, StudentProfile } from "./student";
 import { className } from "./classes";
 
@@ -36,26 +57,121 @@ function TeacherHome() {
   const profile = useProfile();
   const router = useRouter();
   const month = useToday().slice(0, 7);
+  const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60_000));
+  useEffect(() => {
+    const refresh = () => setMinute(Math.floor(Date.now() / 60_000));
+    const subscription = AppState.addEventListener("change", refresh);
+    const timer = setInterval(refresh, 60_000);
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, []);
+  const next = useQuery(api.classSessions.getTeacherNextToday, {
+    refreshMinute: minute,
+  });
   const history = useQuery(api.classSessions.getTeacherClassHistory, {
     refreshMonth: month,
   });
+  const teacher = useQuery(api.teachers.getCurrentTeacher, {});
+  const units = useQuery(api.unities.getAllUnities, {});
+  const unit = units?.find((entry) => teacher?.unityIds.includes(entry._id));
+  const name = history?.teacher.name ?? profile.displayName;
+
   return (
-    <Page>
-      <Title>Olá, {profile.displayName.split(" ")[0]}.</Title>
-      <Card title="Minhas aulas">
-        <Copy>
-          {history
-            ? history.monthly.classes + " aula(s) registradas neste mês"
-            : "Buscando histórico…"}
-        </Copy>
-        <Button label="Ver aulas" onPress={() => router.push("/aulas")} />
-        <Button
-          label="Meu histórico"
-          secondary
-          onPress={() => router.push("/professor/historico")}
+    <AppPage
+      header={
+        <AppHeader
+          brand
+          trailing={
+            <AccountIndicator
+              label={[unit?.name || unit?.address, "Professor"]
+                .filter(Boolean)
+                .join(" · ")}
+            />
+          }
         />
-      </Card>
-    </Page>
+      }
+    >
+      <View
+        style={[appLayout.inline, { gap: 12, marginTop: 8, marginBottom: 8 }]}
+      >
+        <AppAvatar name={name} uri={history?.teacher.picture} size={48} />
+        <View style={appLayout.fill}>
+          <AppText>Bom treino,</AppText>
+          <AppText tone="title">Prof. {name}</AppText>
+        </View>
+      </View>
+      <AppCard
+        style={{ borderRadius: 16, gap: 18, padding: 24, marginBottom: 8 }}
+      >
+        <View style={appLayout.between}>
+          <View>
+            <AppText tone="section">Minhas aulas</AppText>
+            <AppText tone="small">{monthName(month)}</AppText>
+          </View>
+          <Symbol name="month" />
+        </View>
+        <View>
+          <AppText tone="number">{history?.monthly.classes ?? "—"}</AppText>
+          <AppText tone="small">aulas registradas no mês</AppText>
+        </View>
+        <View style={appLayout.inline}>
+          <AppButton
+            style={appLayout.fill}
+            label="Ver aulas"
+            onPress={() => router.navigate("/aulas")}
+          />
+          <AppButton
+            style={[appLayout.fill, { backgroundColor: appColors.paper }]}
+            secondary
+            label="Meu histórico"
+            onPress={() => router.push("/professor/historico")}
+          />
+        </View>
+      </AppCard>
+      <View style={appLayout.group}>
+        <AppText tone="section">Próxima aula hoje</AppText>
+        {next ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              router.push({
+                pathname: "/aula/[id]",
+                params: { id: next.classId },
+              })
+            }
+          >
+            <AppCard style={{ borderRadius: 16 }}>
+              <View style={appLayout.between}>
+                <View style={[appLayout.inline, appLayout.fill]}>
+                  <AppBadge tone="dark">
+                    {next.classType === "GI" ? "GI" : "NO-GI"}
+                  </AppBadge>
+                  <AppText tone="heading" style={appLayout.fill}>
+                    {next.title.startsWith("Avançado")
+                      ? "Avançados"
+                      : "Fundamentos"}
+                  </AppText>
+                </View>
+                <AppBadge tone="warning">Pendente</AppBadge>
+              </View>
+              <AppText tone="monoSmall">
+                {[hour.format(next.startsAt), ...next.units].join(" · ")}
+              </AppText>
+            </AppCard>
+          </Pressable>
+        ) : (
+          <AppCard>
+            <AppText tone="small">
+              {next === undefined
+                ? "Buscando a próxima aula…"
+                : "Nenhuma outra aula programada para hoje."}
+            </AppText>
+          </AppCard>
+        )}
+      </View>
+    </AppPage>
   );
 }
 
@@ -284,36 +400,118 @@ function Paging({
 
 export function Account() {
   const profile = useProfile();
-  const router = useRouter();
   if (profile.profileType === "student" && !profile.isAdmin)
     return <StudentProfile />;
+  return <StaffAccount />;
+}
+
+function StaffAccount() {
+  const profile = useProfile();
+  const router = useRouter();
+  const { user } = useUser();
+  const teacher = useQuery(api.teachers.getCurrentTeacher, {});
+  const units = useQuery(api.unities.getAllUnities, {});
+  const unit = units?.find((entry) => teacher?.unityIds.includes(entry._id));
+  const role = profile.isAdmin ? "Administrador" : "Professor";
+  const name = teacher?.name ?? profile.displayName;
+  const entries = profile.isAdmin
+    ? ([
+        {
+          title: "Alunos",
+          detail: "Cadastro, faixas, fichas e convites",
+          icon: "students",
+          route: "/alunos",
+        },
+        {
+          title: "Mensalidades",
+          detail: "Recebido, em aberto e em atraso",
+          icon: "payments",
+          route: "/mensalidades",
+        },
+        {
+          title: "Professores",
+          detail: "Equipe, permissões e aulas ministradas",
+          icon: "teacher",
+          route: "/professores",
+        },
+        {
+          title: "Unidades",
+          detail: "Endereços e valores dos planos",
+          icon: "unit",
+          route: "/unidades",
+        },
+        {
+          title: "Academia",
+          detail: "Dados, cores, lembretes e assinatura",
+          icon: "academy",
+          route: "/academia",
+        },
+      ] as const)
+    : ([
+        {
+          title: "Meu histórico",
+          detail: "Aulas ministradas e horas registradas",
+          icon: "teacher",
+          route: "/professor/historico",
+        },
+      ] as const);
+
   return (
-    <Page>
-      <Title>{profile.displayName}</Title>
-      <Card title={profile.isAdmin ? "Gestão" : "Equipe"}>
-        {profile.isAdmin ? (
-          <>
-            <Row title="Alunos" onPress={() => router.push("/alunos")} />
-            <Row
-              title="Mensalidades"
-              onPress={() => router.push("/mensalidades")}
+    <AppPage
+      header={
+        <AppHeader
+          brand
+          trailing={
+            <AccountIndicator
+              label={[unit?.name || unit?.address, role]
+                .filter(Boolean)
+                .join(" · ")}
             />
-            <Row
-              title="Professores"
-              onPress={() => router.push("/professores")}
-            />
-            <Row title="Unidades" onPress={() => router.push("/unidades")} />
-            <Row title="Academia" onPress={() => router.push("/academia")} />
-          </>
-        ) : (
-          <Row
-            title="Meu histórico"
-            onPress={() => router.push("/professor/historico")}
-          />
-        )}
-      </Card>
-      <Profiles />
-    </Page>
+          }
+        />
+      }
+    >
+      <AppCard style={{ borderRadius: 16 }}>
+        <View style={appLayout.between}>
+          <AppAvatar name={name} uri={teacher?.picture || user?.imageUrl} />
+          <View style={appLayout.fill}>
+            <AppText tone="heading">{name}</AppText>
+            <AppText tone="small">
+              {teacher?.email || user?.primaryEmailAddress?.emailAddress}
+            </AppText>
+          </View>
+          <AccountSignOut compact />
+        </View>
+        <View style={appLayout.divider} />
+        <AccountSelector label="Academia e perfil ativos" fallback={role} />
+      </AppCard>
+      <View style={[appLayout.group, { marginTop: 8 }]}>
+        <AppText tone="label">
+          {profile.isAdmin ? "Gestão da academia" : "Equipe"}
+        </AppText>
+        <AppCard style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+          {entries.map((entry, index) => (
+            <Pressable
+              key={entry.route}
+              accessibilityRole="button"
+              onPress={() => router.push(entry.route)}
+              style={[
+                appLayout.inline,
+                { padding: 14, minHeight: 70 },
+                index < entries.length - 1 && appLayout.divider,
+              ]}
+            >
+              <Symbol name={entry.icon} />
+              <View style={appLayout.fill}>
+                <AppText tone="heading">{entry.title}</AppText>
+                <AppText tone="small">{entry.detail}</AppText>
+              </View>
+              <Art name="next" />
+            </Pressable>
+          ))}
+        </AppCard>
+      </View>
+    </AppPage>
   );
 }
 

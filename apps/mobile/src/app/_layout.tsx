@@ -8,6 +8,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { Component, useEffect, type ReactNode } from "react";
 import { LaunchScreen } from "@/components/launch-screen";
+import { appVersionFonts } from "@/components/app-version";
 import { Button, Copy, Page, Title, colors } from "@/components/ui";
 
 // Convex appends its API paths directly to the deployment URL.
@@ -45,6 +46,7 @@ class AppErrorBoundary extends Component<
 function Routes() {
   const { isLoaded, isSignedIn } = useAuth();
   const [fontsLoaded, fontError] = useFonts({
+    ...appVersionFonts,
     "Geist-Regular": require("../../assets/fonts/Geist-Regular.ttf"),
     "Geist-SemiBold": require("../../assets/fonts/Geist-SemiBold.ttf"),
     "Geist-Bold": require("../../assets/fonts/Geist-Bold.ttf"),

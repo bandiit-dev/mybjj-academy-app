@@ -5,21 +5,9 @@ import { internalMutation, mutation, query, type QueryCtx } from "./_generated/s
 import { requireAdmin } from "./lib/auth";
 import { withProtectedStudentPhoto } from "./lib/studentPhotos";
 import {
-  academyToday, academyStudentDueDay, assertActiveStudentCapacity, assertPaymentAmount, assertPlanDate, currentPlanPeriod, getStudentPlan, isPlanPeriod, monthlyPaymentDueDate, paymentKey,
+  academyToday, academyStudentDueDay, assertActiveStudentCapacity, assertPaymentAmount, assertPlanDate, currentPlanPeriod, getStudentPlan, isPlanPeriod, loadStudentBillingUnit, monthlyPaymentDueDate, paymentKey,
   planTypeValidator, requireStudentPlanAdmin, scheduledPlanPeriods, studentPlanAmount
 } from "./lib/studentPlans";
-
-async function loadStudentBillingUnit(
-  ctx: QueryCtx,
-  student: Doc<"students">,
-  gymId: Id<"gyms"> | undefined,
-) {
-  if (!gymId) return;
-  for (const unityId of student.unityIds) {
-    const unit = await ctx.db.get(unityId);
-    if (unit?.gymId === gymId) return unit;
-  }
-}
 
 async function academyPaymentOverview(ctx: QueryCtx, pagination?: PaginationOptions, expectedGymId?: Id<"gyms">) {
     const principal = await requireAdmin(ctx);

@@ -5,7 +5,7 @@ import { TeacherHistory } from "@/screens/academy";
 export default function Route() {
   return (
     <Access>
-      <Stack.Screen options={{ title: "Meu histórico" }} />
+      <Stack.Screen options={{ headerShown: false }} />
       <TeacherHistory />
     </Access>
   );

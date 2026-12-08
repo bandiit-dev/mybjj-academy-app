@@ -12,6 +12,9 @@ import {
   removeStaffSessionPhoto,
   getStaffClassCalendar,
   getStaffClassHistory,
+  getStaffClassMonthSummary,
+  getStaffUpcomingOccurrences,
+  getTeacherNextToday,
   getStaffScheduleOccurrence,
   getStaffSessionLog,
   getStaffSessionPhoto,
@@ -164,6 +167,7 @@ function fixture(subject = "student-login") {
         belt: "Brown",
         degree: 2,
         gymIds: ["gym"],
+        unityIds: ["unit"],
         userType: "Normal",
         plan: { type: "Mensal", startDate: "2026-10-10", isActive: true },
       },
@@ -175,6 +179,7 @@ function fixture(subject = "student-login") {
         degree: 0,
         clerkUserId: "other-login",
         gymIds: ["gym"],
+        unityIds: [],
         userType: "Normal",
       },
     ],
@@ -334,14 +339,17 @@ function fixture(subject = "student-login") {
 
 test("student overview reads their own payments, actual week and academy schedule", async (t) => {
   t.mock.method(Date, "now", () => clock);
-  const { ctx } = fixture();
+  const { ctx, tables } = fixture();
+  tables.unities[0].studentPlanPrices = { Mensal: 17500 };
   const overview = await handler(getOverview)(ctx, { refreshDay: today });
   assert.equal(overview.today, today);
   assert.equal(overview.week.total, 1);
   assert.equal(overview.week.days[0].date, "2026-11-16");
   assert.equal(overview.week.days[1].attended, false);
+  assert.equal(overview.profile.unitName, "Centro");
   assert.deepEqual(overview.payments, {
     type: "Mensal",
+    amountCents: 17500,
     status: "paid",
     lastPayment: "2026-11-10",
     dueDate: "2026-12-10",
@@ -1310,6 +1318,16 @@ test("class assignments and session records stay within each of two academies", 
   assert.equal((await handler(getStaffSessionLog)(teacherB, { sessionId: registeredB })).notes, "Aula da academia B");
   assert.equal(await handler(getClassSessionById)(adminA, { classSessionId: registeredB }), null);
 
+  const summary = (viewer: typeof ctx, classId: string) =>
+    handler(getStaffClassMonthSummary)(viewer, { classId, month: "2026-11" });
+  const occurrences = (viewer: typeof ctx, classId: string) =>
+    handler(getStaffUpcomingOccurrences)(viewer, { classId, refreshDay: today });
+  assert.equal((await summary(ctx, classA))[0].teacherNames[0], "Carlos Silva");
+  assert.deepEqual(await summary(adminA, classB), []);
+  assert.deepEqual(await summary(adminB, classA), []);
+  assert.deepEqual(await occurrences(teacherB, classA), []);
+  assert.equal((await occurrences(ctx, classA))[0].date, "2026-11-27");
+
   tables.classSessions.push({ ...friday, classId: classB, _id: "historical-inconsistent-scope" });
   const historicalId = "historical-inconsistent-scope";
   assert.equal(await handler(getClassSessionById)(adminA, { classSessionId: historicalId }), null);
@@ -1346,4 +1364,50 @@ test("switching siblings keeps schedules, payments and attendance scoped to the 
   await handler(cancelEnrollment)(ctx, {classSessionId: "monday", studentId: "other-student"});
   assert.equal(tables.enrollments.at(-1)?.status, "Cancelled");
   assert.equal(tables.enrollments[0].status, "Confirmed");
+});
+
+test("staff home skips cancelled and moved dates and uses the assigned substitute", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse(today + "T09:00:00Z"));
+  const { ctx, tables, friday } = fixture("teacher-login");
+  const next = (viewer = ctx) =>
+    handler(getTeacherNextToday)(viewer, { refreshMinute: 1 });
+  assert.equal((await next()).classId, "class-intro");
+  tables.classSessions.push({
+    ...friday,
+    _id: "today-cancelled",
+    status: "Cancelled",
+  });
+  assert.equal(await next(), null);
+  tables.classSessions.pop();
+  tables.classSessions.push({
+    ...friday,
+    _id: "moved",
+    sessionDate: "2026-11-21",
+    originalSessionDate: today,
+  });
+  assert.equal(await next(), null);
+  tables.classSessions.pop();
+  tables.teachers.push({
+    _id: "substitute",
+    name: "Ana Costa",
+    clerkUserId: "substitute-login",
+    gymIds: ["gym"],
+  });
+  tables.classSessions.push({
+    ...friday,
+    _id: "covered",
+    teacherIds: ["substitute"],
+  });
+  assert.equal(await next(), null);
+  assert.equal(
+    (
+      await next({
+        ...ctx,
+        auth: {
+          getUserIdentity: async () => ({ subject: "substitute-login" }),
+        },
+      })
+    ).classId,
+    "class-intro",
+  );
 });

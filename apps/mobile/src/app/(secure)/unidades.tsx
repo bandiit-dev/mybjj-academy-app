@@ -5,7 +5,7 @@ import { Units } from "@/screens/academy";
 export default function Route() {
   return (
     <Access admin>
-      <Stack.Screen options={{ title: "Unidades" }} />
+      <Stack.Screen options={{ headerShown: false }} />
       <Units />
     </Access>
   );

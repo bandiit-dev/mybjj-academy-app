@@ -39,6 +39,28 @@ export function offset(day: string, count: number) {
   return next.toISOString().slice(0, 10);
 }
 
+export function monthName(month: string, format: "long" | "short" = "long") {
+  const date = new Date(month + "-01T12:00:00Z");
+  const name = new Intl.DateTimeFormat("pt-BR", {
+    month: format,
+    timeZone: "UTC",
+  })
+    .format(date)
+    .replace(/\.$/, "");
+  return (
+    name[0].toUpperCase() +
+    name.slice(1) +
+    (format === "short" ? "/" : " de ") +
+    month.slice(0, 4)
+  );
+}
+
+export function offsetMonth(month: string, amount: number) {
+  const date = new Date(month + "-01T12:00:00Z");
+  date.setUTCMonth(date.getUTCMonth() + amount);
+  return date.toISOString().slice(0, 7);
+}
+
 export function dateLabel(day?: string | null) {
   return day ? day.split("-").reverse().join("/") : "—";
 }

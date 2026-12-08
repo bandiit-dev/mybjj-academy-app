@@ -10,7 +10,7 @@ export default function Route() {
   }>();
   return (
     <Access>
-      <Stack.Screen options={{ title: "Programação" }} />
+      <Stack.Screen options={{ headerShown: false }} />
       <Occurrence id={id} initialDate={date} />
     </Access>
   );

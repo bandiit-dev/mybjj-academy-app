@@ -1,6 +1,6 @@
 # Design system
 
-Last updated **2026-12-08** · implementation reviewed at `f5e3ece681baca8f69224fd48763ec2a477ed8dc`.
+Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the current native design changes.
 
 ## Visual foundations
 
@@ -11,11 +11,14 @@ My BJJ Academy uses a monochrome wordmark, a black or white shell depending on t
 | Portal | Geist with Arial fallback. Ink `#09090b`, muted `#71717a`, border `#e4e4e7`, paper `#faf9f6`, card `#ffffff`, active sidebar `#27272a`, inactive nav `#a1a1aa`, focus token `--green: #9e9e9e`. The token name is historical. |
 | Landing | Google Sans Flex Variable, Arial fallback. White `#ffffff`, black `#000000`, Tailwind grays and white copy over darkened hero photography. |
 | Native | Bundled Geist Regular, Semibold and Bold. Paper `#faf9f6`, ink `#09090b`, muted `#62626c`, border `#e4e4e7`, card `#ffffff`, green `#14532d`, red `#991b1b`. |
+| Native App Version screens | Instrument Sans for text and controls, Red Hat Text for headings, Red Hat Mono for dates and numbers, and bundled Figma artwork and Material Symbols Outlined. Paper `#f7f3f2`, borders `#c8c5cb`, text `#1c1b1c`, secondary text `#47464b` and black primary actions. |
 | Native sign-in | Inter Bold for the 32 dp heading and Inter Medium for the 12 dp subtitle and 14 dp controls. The Figma gradient runs from `#1e2022` to black. The heading and subtitle use `#eeeeee`. White fields and buttons use `#1a1c1e` text and 10 dp corners. |
 
 The portal uses 14 px navigation, 12 px compact labels and 10 px secondary sidebar text. Most cards use 16–24 px of spacing and rounded borders. The 240 px desktop sidebar uses 24 px vertical and 16 px horizontal padding with 8 px link corners. Web auth cards use a shadow of `0 4px 20px rgba(0, 0, 0, 0.06)` above the background pattern. Native cards use 16 dp padding and corner radius with a 1 dp border and 12 dp inner gaps. Native text uses 26 dp page titles, 16 dp section headings and fields, and 14 dp body copy with 21 dp line height. Native fields and buttons have a 46 dp minimum height and 10 dp radius. Landing sizes flow from Tailwind classes, with larger headings, generous section spacing, rounded CTA links and restrained shadows.
 
 [Portal styles](../apps/admin/app/styles.css) · [Landing styles](../apps/landing/app/globals.css) · [Native primitives and tokens](../apps/mobile/src/components/ui.tsx)
+
+The redesigned native views share branded safe-area headers, a role-aware tab bar, bordered cards, status badges, native date and time controls and fixed save actions. Student views share a belt graphic with degree markings. The launch view uses the Figma wordmark and full-viewport pattern at 30% opacity. [App Version primitives](../apps/mobile/src/components/app-version.tsx) · [Launch](../apps/mobile/src/components/launch-screen.tsx)
 
 The native sign-in screen uses the same wordmark asset as launch and bundles the Figma background and mail artwork. Its content stays scrollable with the keyboard open. The form shows validation and provider feedback inline. [Native login](../apps/mobile/src/screens/sign-in.tsx)
 

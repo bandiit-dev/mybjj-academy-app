@@ -1,6 +1,6 @@
 # Business rules
 
-Last updated **2026-12-08** · implementation reviewed at `f5e3ece681baca8f69224fd48763ec2a477ed8dc`.
+Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the current native design changes.
 
 ## Identity and academy access
 
@@ -32,6 +32,8 @@ Last updated **2026-12-08** · implementation reviewed at `f5e3ece681baca8f69224
 [Period rules](../packages/backend/convex/lib/studentPlans.ts) · [Payment operations](../packages/backend/convex/studentPlans.ts) · [Reminder eligibility](../packages/backend/convex/monthlyReminders.ts)
 
 ## Classes and attendance
+
+Native staff summaries use the same academy and assignment checks as session records. The next-class tile omits cancelled or moved-from slots and uses the actual teacher assignment on an altered session. Monthly history counts verified presences separately from confirmations still awaiting review.
 
 - A weekly template stores GI or NO-GI, level, teacher and unit, weekdays, start and duration. Dated occurrences carry schedule and staff snapshots. Cancelling, moving or assigning a substitute affects only a future occurrence. A substitute must belong to the academy. Stale changes and duplicate occurrence dates are rejected.
 - The student schedule combines recurring templates with recorded occurrences and adjustments. The student portal confirms eligible sessions dated today or earlier. The lower-level enrollment mutation also supports non-cancelled future sessions in scope. A student confirmation produces a Confirmed enrollment, while cancellation keeps history as Cancelled. Staff attendance is separate. A staff Present/Absent record determines the official result and restricts self-service changes. Cancelled sessions are excluded from attendance.

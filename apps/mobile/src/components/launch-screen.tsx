@@ -9,7 +9,7 @@ export function LaunchScreen({ onLayout }: { onLayout: () => void }) {
 
   return (
     <View style={styles.screen} onLayout={onLayout} testID="launch-screen">
-      <Image source={pattern} resizeMode="cover" style={styles.pattern} />
+      <Image source={pattern} resizeMode="stretch" style={styles.pattern} />
       <View
         accessibilityRole="image"
         accessibilityLabel="My BJJ Academy"
@@ -20,6 +20,7 @@ export function LaunchScreen({ onLayout }: { onLayout: () => void }) {
       >
         <Image
           source={logo}
+          resizeMode="stretch"
           style={{
             width: artworkWidth,
             height: artworkWidth,

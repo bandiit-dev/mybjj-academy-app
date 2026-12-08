@@ -160,28 +160,35 @@ export function Choose<T extends string>({
   options,
   onChange,
   clearLabel,
+  renderTrigger,
+  renderLabel,
+  hideLabel,
 }: {
   label: string;
   value?: T;
   options: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
   clearLabel?: string;
+  renderTrigger?: (label: string, open: () => void) => ReactNode;
+  renderLabel?: (label: string) => ReactNode;
+  hideLabel?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const { bottom, top } = useSafeAreaInsets();
   const selected = options.find((item) => item.value === value);
+  const triggerLabel = selected?.label ?? clearLabel ?? "Selecionar";
+  function openOptions() {
+    setSearch("");
+    setOpen(true);
+  }
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <Button
-        label={selected?.label ?? clearLabel ?? "Selecionar"}
-        secondary
-        onPress={() => {
-          setSearch("");
-          setOpen(true);
-        }}
-      />
+      {!hideLabel &&
+        (renderLabel?.(label) ?? <Text style={styles.label}>{label}</Text>)}
+      {renderTrigger?.(triggerLabel, openOptions) ?? (
+        <Button label={triggerLabel} secondary onPress={openOptions} />
+      )}
       <Modal
         visible={open}
         animationType="slide"
@@ -234,25 +241,55 @@ export function DateField({
   value,
   onChange,
   optional,
+  mode = "date",
   maximum,
+  renderTrigger,
+  renderLabel,
+  hideLabel,
 }: {
   label: string;
   value: string;
   onChange: (date: string) => void;
   optional?: boolean;
+  mode?: "date" | "time";
   maximum?: string;
+  renderTrigger?: (label: string, open: () => void) => ReactNode;
+  hideLabel?: boolean;
+  renderLabel?: (label: string) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const { bottom } = useSafeAreaInsets();
+  const timeMode = mode === "time";
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : "19:00";
+  const triggerLabel = timeMode
+    ? value || "Escolher horário"
+    : value
+      ? dateLabel(value)
+      : "Escolher data";
   const picker = (
     <DateTimePicker
-      mode="date"
+      mode={mode}
+      is24Hour={timeMode || undefined}
       display={Platform.OS === "ios" ? "spinner" : "default"}
-      value={new Date((value || today()) + "T12:00:00")}
+      value={
+        new Date(
+          timeMode
+            ? today() + "T" + time + ":00"
+            : (value || today()) + "T12:00:00",
+        )
+      }
       maximumDate={maximum ? new Date(maximum + "T23:59:59") : undefined}
       onChange={(event, date) => {
         if (Platform.OS !== "ios") setOpen(false);
         if (event.type === "set" && date) {
+          if (timeMode) {
+            onChange(
+              [date.getHours(), date.getMinutes()]
+                .map((part) => String(part).padStart(2, "0"))
+                .join(":"),
+            );
+            return;
+          }
           const parts = [
             date.getFullYear(),
             date.getMonth() + 1,
@@ -265,12 +302,11 @@ export function DateField({
   );
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <Button
-        label={value ? dateLabel(value) : "Escolher data"}
-        secondary
-        onPress={() => setOpen(true)}
-      />
+      {!hideLabel &&
+        (renderLabel?.(label) ?? <Text style={styles.label}>{label}</Text>)}
+      {renderTrigger?.(triggerLabel, () => setOpen(true)) ?? (
+        <Button label={triggerLabel} secondary onPress={() => setOpen(true)} />
+      )}
       {optional && !!value && (
         <Button label="Limpar data" secondary onPress={() => onChange("")} />
       )}

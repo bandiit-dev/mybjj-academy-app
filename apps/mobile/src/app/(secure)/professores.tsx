@@ -5,7 +5,7 @@ import { Teachers } from "@/screens/academy";
 export default function Route() {
   return (
     <Access admin>
-      <Stack.Screen options={{ title: "Professores" }} />
+      <Stack.Screen options={{ headerShown: false }} />
       <Teachers />
     </Access>
   );

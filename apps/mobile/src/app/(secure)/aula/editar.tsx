@@ -7,7 +7,7 @@ export default function Route() {
   const { id } = useLocalSearchParams<{ id?: Id<"classes"> }>();
   return (
     <Access admin>
-      <Stack.Screen options={{ title: "Aula recorrente" }} />
+      <Stack.Screen options={{ headerShown: false }} />
       <ClassEditor id={id} />
     </Access>
   );

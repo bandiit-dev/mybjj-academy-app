@@ -1,6 +1,6 @@
 # Deployment and operations
 
-Last updated **2026-12-08** · implementation reviewed at `f5e3ece681baca8f69224fd48763ec2a477ed8dc`.
+Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the current native design changes.
 
 ## Infrastructure and environments
 
@@ -18,7 +18,7 @@ Development and preview should use isolated Clerk, Convex and Stripe resources f
 
 1. Review schema compatibility, environment scope, the expected migrations and release ordering. Publish Convex with `pnpm --filter @mybjj/backend exec convex deploy` for production. Confirm the CLI targets the intended project first.
 2. Run required backfills for the target environment. Use `--prod` for a production `convex run`. Check the completion logs before releasing clients that depend on new indexes or fields.
-3. Deploy the two Vercel projects with the appropriate provider configuration. Verify signed-out and signed-in routing and the public site before widening rollout. Use native release builds only with the intended environment.
+3. Deploy the two Vercel projects with the appropriate provider configuration. Verify signed-out and signed-in routing and the public site before widening rollout. Use native release builds only with the intended environment. Publish the matching Convex functions before distributing the App Version build so its class summaries and upcoming occurrence queries are available.
 4. Check one end-to-end path each for newly changed business operations. For Stripe, verify test-mode return, webhook, expiry and renewal first. For Clerk, verify invitation return and profile routing. For analytics, validate with accepted and rejected consent and the intended GTM version. [GTM setup](../apps/landing/README.md#google-analytics-and-tag-manager)
 
 ## Stripe setup and webhook

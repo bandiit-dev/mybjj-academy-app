@@ -1,6 +1,6 @@
 # Feature inventory
 
-Last updated **2026-12-08** · implementation reviewed at `f5e3ece681baca8f69224fd48763ec2a477ed8dc`.
+Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the current native design changes.
 
 **Implemented** means reachable product code with backend support where relevant. **Partially implemented** means some of the described capability is reachable. **Planned** records a proposal with no current implementation or release commitment. **Deprecated** describes withdrawn product behavior or compatibility-only code.
 
@@ -11,6 +11,7 @@ Last updated **2026-12-08** · implementation reviewed at `f5e3ece681baca8f69224
 | Marketing, plans and FAQ | Implemented | Visitors can compare plans, browse features by role and contact the team. | Landing `/` uses role tabs, plans, FAQ and contact CTAs. | Contact links open external channels. |
 | Legal pages and search metadata | Implemented | Visitors and search engines can find public policies and site metadata. | Landing privacy and terms, sitemap, robots, canonical metadata and social card. | Provider indexing and legal review are external. |
 | Analytics consent and events | Implemented | Visitors choose analytics consent. Operators can measure landing interactions. | Landing cookie banner and GTM container, GA4. | Signups and billing conversions are outside the landing events. |
+| Native role-based views | Implemented | Teachers see monthly totals, their next class and session history. Students see their belt, weekly attendance and tuition in dedicated native views. Admins can browse teachers and units and manage recurring classes and academy settings. | Expo Router and Convex. | Subscription management and privacy actions are web-only. |
 | Sign-in, invitations and account linking | Implemented | All account holders use Clerk. Admins invite staff or students and reuse eligible existing accounts. | Portal `/`, mobile email-first `/entrar`, Convex onboarding and provisioning. | Requires Clerk environment and verified identity. Mobile delegates account creation and additional access methods to Clerk's native view. |
 | Initial academy setup | Implemented | Billing owner creates the tenant after access is verified. | Web `/assinatura` → `/onboarding`. The mobile gate supports setup with active billing. | Trial and paid checkout are web actions. |
 | Academy and profile switching | Implemented | Multi-role users and families select a linked academy or dependent. | Web sidebar, native account and session gate. | Only existing allowed profiles. Disabled students cannot use the student portal. |

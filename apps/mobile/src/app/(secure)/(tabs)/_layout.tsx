@@ -1,6 +1,5 @@
-import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
-import { colors } from "@/components/ui";
+import { AppTabs } from "@/components/app-version";
 import { useProfile } from "@/lib/session";
 
 export default function TabsLayout() {
@@ -8,41 +7,38 @@ export default function TabsLayout() {
   const student = !profile.isAdmin && profile.profileType === "student";
   return (
     <Tabs
-      screenOptions={{
-        tabBarActiveTintColor: colors.ink,
-        tabBarInactiveTintColor: colors.muted,
-      }}
+      tabBar={({ state, navigation }) => (
+        <AppTabs
+          student={student}
+          onNavigate={(route) => {
+            const name = route === "/" ? "index" : route.slice(1);
+            const tab = state.routes.find((item) => item.name === name);
+            if (!tab) return;
+            const event = navigation.emit({
+              type: "tabPress",
+              target: tab.key,
+              canPreventDefault: true,
+            });
+            if (
+              !event.defaultPrevented &&
+              state.routes[state.index].key !== tab.key
+            )
+              navigation.navigate(tab.name);
+          }}
+          active={
+            state.index === 1 ? "/aulas" : state.index === 2 ? "/conta" : "/"
+          }
+        />
+      )}
     >
       <Tabs.Screen
         name="index"
-        options={{
-          title: "Início",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home-outline" color={color} size={size} />
-          ),
-        }}
+        options={{ title: "Início", headerShown: profile.isAdmin }}
       />
-      <Tabs.Screen
-        name="aulas"
-        options={{
-          title: "Aulas",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="calendar-outline" color={color} size={size} />
-          ),
-        }}
-      />
+      <Tabs.Screen name="aulas" options={{ title: "Aulas" }} />
       <Tabs.Screen
         name="conta"
-        options={{
-          title: student ? "Perfil" : "Mais",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons
-              name={student ? "person-outline" : "grid-outline"}
-              color={color}
-              size={size}
-            />
-          ),
-        }}
+        options={{ title: student ? "Perfil" : "Mais", headerShown: false }}
       />
     </Tabs>
   );

@@ -1,7 +1,26 @@
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Pressable, View } from "react-native";
+import {
+  ActionFooter,
+  AppBadge,
+  AppButton,
+  AppCard,
+  AppChoose,
+  AppDate,
+  AppField,
+  AppHeader,
+  AppPage,
+  AppTabs,
+  AppText,
+  AppTime,
+  Art,
+  Symbol,
+  appColors,
+  appLayout,
+} from "@/components/app-version";
 import {
   Button,
   Card,
@@ -32,6 +51,8 @@ import {
   WEEK_DAYS,
   dateLabel,
   hour,
+  monthName,
+  offsetMonth,
   useToday,
   type Doc,
   type Id,
@@ -92,128 +113,270 @@ export function Classes() {
   );
 }
 
+const historyFilters = [
+  { value: "all", label: "Sessões" },
+  { value: "Scheduled", label: "Pendentes" },
+  { value: "Completed", label: "Registradas" },
+  { value: "Cancelled", label: "Canceladas" },
+] as const;
+
 export function ClassHistory({ id }: { id: Id<"classes"> }) {
+  const router = useRouter();
+  const today = useToday();
+  const currentMonth = today.slice(0, 7);
+  const [selection, setSelection] = useState<string>();
+  const month = selection ?? currentMonth;
+  const [filter, setFilter] =
+    useState<(typeof historyFilters)[number]["value"]>("all");
   const result = useQuery(api.classSessions.getStaffClassHistory, {
     classId: id,
   });
-  const today = useToday();
-  const [date, setDate] = useState(today);
-  const lookup = useQuery(
+  const template = useQuery(api.classes.getClassById, { classId: id });
+  const summary = useQuery(
+    api.classSessions.getStaffClassMonthSummary,
+    result ? { classId: id, month } : "skip",
+  );
+  const dates = useQuery(
     api.classSessions.getStaffClassCalendar,
-    result?.canRecord ? { classId: id, month: date.slice(0, 7) } : "skip",
+    result?.canRecord ? { classId: id, month } : "skip",
   );
   const record = useMutation(api.classSessions.recordClassDate);
-  const router = useRouter();
   const task = useTask();
   if (result === undefined) return <Pending />;
   if (!result)
     return (
-      <Page>
-        <Copy>Aula indisponível.</Copy>
-      </Page>
+      <AppPage header={<AppHeader back title="Histórico da aula" />}>
+        <AppText>Aula indisponível.</AppText>
+      </AppPage>
     );
-  const byDate = result.sessions.filter((session) =>
-    session.sessionDate.startsWith(date.slice(0, 7)),
+
+  const days = template?.weekDays
+    .map((day) => dayLabels[WEEK_DAYS.indexOf(day)])
+    .join(", ");
+  const description =
+    template &&
+    [
+      days,
+      template.startHour +
+        " (" +
+        (/^\d+$/.test(template.duration)
+          ? template.duration + " min"
+          : template.duration) +
+        ")",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  const sessions = result.sessions.filter(
+    (item) =>
+      item.sessionDate.startsWith(month) &&
+      (filter === "all" || item.status === filter),
   );
+  const descriptions = new Map(summary?.map((item) => [item.id, item]));
+
   return (
-    <Page>
-      <Title>{result.title}</Title>
-      {result.isAdmin && (
-        <Button
-          label="Editar aula recorrente"
-          secondary
-          onPress={() =>
-            router.push({ pathname: "/aula/editar", params: { id } })
+    <AppPage
+      header={
+        <AppHeader
+          back
+          title={
+            template
+              ? (template.classType === "GI" ? "GI" : "NO-GI") +
+                " · " +
+                (template.level === "Advanced" ? "Avançados" : "Fundamentos")
+              : result.title
           }
-        />
-      )}
-      {result.canManageSchedule && (
-        <Button
-          label="Alterações na programação"
-          secondary
-          onPress={() =>
-            router.push({
-              pathname: "/aula/programacao",
-              params: { id, date: result.nextScheduleDate },
-            })
-          }
-        />
-      )}
-      <Card title="Histórico de aulas">
-        <DateField
-          label="Mês em consulta"
-          value={date}
-          onChange={setDate}
-          maximum={today}
-        />
-        {byDate.map((session) => (
-          <Row
-            key={session._id}
-            title={
-              dateLabel(session.sessionDate) +
-              " · " +
-              hour.format(session.startsAt)
-            }
-            detail={
-              session.status === "Completed"
-                ? "Registrada"
-                : session.status === "Cancelled"
-                  ? "Cancelada"
-                  : "Pendente"
-            }
-            onPress={
-              session.status === "Cancelled"
-                ? undefined
-                : () =>
-                    router.push({
-                      pathname: "/sessao/[id]",
-                      params: { id: session._id },
-                    })
-            }
-          />
-        ))}
-        {!byDate.length && <Copy>Nenhum registro neste mês.</Copy>}
-      </Card>
-      {result.canRecord && (
-        <Card title="Registrar aula realizada">
-          <Copy>
-            Escolha uma aula já iniciada da programação que ainda não tem
-            registro.
-          </Copy>
-          {lookup?.length ? (
-            lookup.map((item) => (
-              <Row
-                key={item}
-                title={dateLabel(item)}
+          subtitle={description ?? undefined}
+          trailing={
+            result.isAdmin && (
+              <AppButton
+                compact
+                secondary
+                label="Editar"
+                icon={<Art name="edit" />}
                 onPress={() =>
-                  void task.run(async () => {
-                    if (task.busy) return;
-                    const idOfSession = await record({
-                      classId: id,
-                      date: item,
-                      prepareOnly: true,
-                    });
-                    router.push({
-                      pathname: "/sessao/[id]",
-                      params: { id: idOfSession },
-                    });
-                  })
+                  router.push({ pathname: "/aula/editar", params: { id } })
                 }
               />
-            ))
-          ) : (
-            <Copy>
-              {lookup
-                ? "Nenhuma data disponível neste mês."
-                : "Buscando datas…"}
-            </Copy>
-          )}
-          <Notice error={task.error} />
-        </Card>
+            )
+          }
+        />
+      }
+      footer={<AppTabs active="/aulas" />}
+    >
+      <View style={appLayout.inline}>
+        {result.canManageSchedule && (
+          <AppButton
+            style={appLayout.fill}
+            secondary
+            label="Programação"
+            icon={<Art name="schedule" />}
+            onPress={() =>
+              router.push({
+                pathname: "/aula/programacao",
+                params: { id, date: result.nextScheduleDate },
+              })
+            }
+          />
+        )}
+        {result.canRecord && (
+          <View style={appLayout.fill}>
+            <Choose
+              label="Datas disponíveis para registro"
+              hideLabel
+              options={(dates ?? []).map((date) => ({
+                label: dateLabel(date),
+                value: date,
+              }))}
+              renderTrigger={(_, open) => (
+                <AppButton
+                  label="Registrar data"
+                  icon={<Art name="register" />}
+                  disabled={task.busy}
+                  onPress={open}
+                />
+              )}
+              onChange={(date) =>
+                void task.run(async () => {
+                  const sessionId = await record({
+                    classId: id,
+                    date,
+                    prepareOnly: true,
+                  });
+                  router.push({
+                    pathname: "/sessao/[id]",
+                    params: { id: sessionId },
+                  });
+                })
+              }
+            />
+          </View>
+        )}
+      </View>
+      <Notice error={task.error} />
+      <View style={appLayout.between}>
+        <View
+          style={[
+            appLayout.inline,
+            {
+              gap: 0,
+              borderWidth: 1,
+              borderColor: appColors.border,
+              borderRadius: 12,
+              backgroundColor: appColors.card,
+            },
+          ]}
+        >
+          <Pressable
+            style={historyDateButton}
+            accessibilityRole="button"
+            accessibilityLabel="Mês anterior"
+            onPress={() => setSelection(offsetMonth(month, -1))}
+          >
+            <Art name="previousMonth" />
+          </Pressable>
+          <AppText tone="heading">{monthName(month)}</AppText>
+          <Pressable
+            style={[
+              historyDateButton,
+              month === currentMonth && { opacity: 0.35 },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Próximo mês"
+            disabled={month === currentMonth}
+            onPress={() => setSelection(offsetMonth(month, 1))}
+          >
+            <Art name="nextMonth" />
+          </Pressable>
+        </View>
+        <AppChoose
+          compact
+          label="Filtrar sessões"
+          icon="filterDropdown"
+          value={filter}
+          options={historyFilters}
+          onChange={setFilter}
+        />
+      </View>
+      {sessions.map((session) => {
+        const cancelled = session.status === "Cancelled";
+        const completed = session.status === "Completed";
+        const info = descriptions.get(session._id);
+        const detail = [
+          info?.teacherNames.length
+            ? "Prof. " + info.teacherNames.join(", ")
+            : null,
+          info && !cancelled
+            ? completed
+              ? info.present +
+                (info.present === 1 ? " aluno presente" : " alunos presentes")
+              : info.pending +
+                (info.pending === 1
+                  ? " confirmação aguardando"
+                  : " confirmações aguardando")
+            : null,
+          cancelled ? "Cancelada na programação da aula" : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <Pressable
+            key={session._id}
+            disabled={cancelled}
+            accessibilityRole={cancelled ? undefined : "button"}
+            onPress={() =>
+              router.push({
+                pathname: "/sessao/[id]",
+                params: { id: session._id },
+              })
+            }
+          >
+            <AppCard style={[appLayout.inline, { padding: 16, gap: 12 }]}>
+              <View style={[appLayout.fill, { gap: 4 }]}>
+                <View style={[appLayout.inline, { flexWrap: "wrap" }]}>
+                  <AppText tone="mono">
+                    {dateLabel(session.sessionDate)} ·{" "}
+                    {hour.format(session.startsAt)}
+                  </AppText>
+                  <AppBadge
+                    tone={
+                      cancelled ? "danger" : completed ? "positive" : "warning"
+                    }
+                  >
+                    {cancelled
+                      ? "Cancelada"
+                      : completed
+                        ? "Registrada"
+                        : "Pendente"}
+                  </AppBadge>
+                </View>
+                {!!detail && <AppText tone="small">{detail}</AppText>}
+              </View>
+              {cancelled ? (
+                <Symbol name="cancelled" size={16} />
+              ) : (
+                <Art name="next" />
+              )}
+            </AppCard>
+          </Pressable>
+        );
+      })}
+      {!sessions.length && (
+        <AppCard>
+          <AppText tone="small">
+            Nenhuma sessão neste mês com o filtro selecionado.
+          </AppText>
+        </AppCard>
       )}
-    </Page>
+    </AppPage>
   );
 }
+
+const historyDateButton = {
+  width: 42,
+  height: 40,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 export function SessionDetails({ id }: { id: Id<"classSessions"> }) {
   const data = useQuery(api.classSessions.getStaffSessionLog, {
@@ -396,28 +559,135 @@ export function Occurrence({
   initialDate?: string;
 }) {
   const today = useToday();
-  const [date, setDate] = useState(initialDate ?? today);
+  const [selection, setSelection] = useState(initialDate);
+  const history = useQuery(api.classSessions.getStaffClassHistory, {
+    classId: id,
+  });
+  const upcoming = useQuery(api.classSessions.getStaffUpcomingOccurrences, {
+    classId: id,
+    refreshDay: today,
+  });
+  const template = useQuery(api.classes.getClassById, { classId: id });
+  const units = useQuery(api.unities.getAllUnities, {});
+  const date =
+    selection ?? upcoming?.[0]?.date ?? history?.nextScheduleDate ?? today;
   const data = useQuery(api.classSessions.getStaffScheduleOccurrence, {
     classId: id,
     date,
   });
+  const subtitle = [
+    history?.title,
+    units
+      ?.filter((item) => template?.unityIds.includes(item._id))
+      .map((item) => item.name || item.address)
+      .join(", "),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const picker = (
+    <>
+      <AppCard
+        style={[
+          appLayout.inline,
+          { padding: 12, alignItems: "flex-start", marginBottom: 8 },
+        ]}
+      >
+        <Art name="info" />
+        <AppText tone="small" style={appLayout.fill}>
+          As alterações abaixo valem apenas para a ocorrência selecionada. A
+          programação semanal segue igual para as outras datas.
+        </AppText>
+      </AppCard>
+      <View style={appLayout.group}>
+        <View style={appLayout.between}>
+          <AppText tone="heading" style={appLayout.fill}>
+            1. Selecione uma ocorrência futura
+          </AppText>
+          <DateField
+            label="Escolher outra data"
+            hideLabel
+            value={date}
+            onChange={setSelection}
+            renderTrigger={(_, open) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Escolher outra data"
+                onPress={open}
+                hitSlop={6}
+              >
+                <Symbol name="calendar" size={18} />
+              </Pressable>
+            )}
+          />
+        </View>
+        {upcoming?.map((item) => (
+          <Pressable
+            key={item.date}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: item.date === date }}
+            onPress={() => setSelection(item.date)}
+          >
+            <AppCard
+              style={[
+                appLayout.inline,
+                {
+                  padding: 12,
+                  borderColor:
+                    item.date === date ? appColors.black : appColors.border,
+                },
+              ]}
+            >
+              {item.date === date ? (
+                <Art name="radioOn" />
+              ) : (
+                <Symbol name="radio" size={16} />
+              )}
+              <View style={appLayout.fill}>
+                <AppText tone="mono">
+                  {dayLabels[new Date(item.date + "T12:00:00Z").getUTCDay()]},{" "}
+                  {dateLabel(item.date)} · {hour.format(item.startsAt)}
+                </AppText>
+                {!!item.teacherNames.length && (
+                  <AppText tone="small">
+                    Prof. {item.teacherNames.join(", ")}
+                  </AppText>
+                )}
+              </View>
+            </AppCard>
+          </Pressable>
+        ))}
+        {upcoming && !upcoming.some((item) => item.date === date) && (
+          <AppText tone="monoSmall">{dateLabel(date)}</AppText>
+        )}
+      </View>
+    </>
+  );
+
+  const header = (
+    <AppHeader back title="Alterar programação" subtitle={subtitle} />
+  );
+  if (data?.kind === "occurrence")
+    return (
+      <OccurrenceForm
+        key={date + data.revision}
+        id={id}
+        date={date}
+        data={data}
+        header={header}
+        picker={picker}
+      />
+    );
   return (
-    <Page>
-      <Title>Alterações na programação</Title>
-      <DateField label="Data da ocorrência" value={date} onChange={setDate} />
-      {data === undefined ? (
-        <Copy>Buscando ocorrência…</Copy>
-      ) : data?.kind === "occurrence" ? (
-        <OccurrenceForm
-          key={date + data.revision}
-          id={id}
-          date={date}
-          data={data}
-        />
-      ) : (
-        <Copy>Nenhuma ocorrência disponível nesta data.</Copy>
-      )}
-    </Page>
+    <AppPage header={header}>
+      {picker}
+      <AppText tone="small">
+        {data === undefined
+          ? "Buscando ocorrência…"
+          : data?.kind === "ambiguous"
+            ? "Há mais de uma ocorrência nesta data."
+            : "Nenhuma ocorrência disponível nesta data."}
+      </AppText>
+    </AppPage>
   );
 }
 
@@ -431,91 +701,157 @@ function OccurrenceForm({
   data,
   id,
   date,
+  header,
+  picker,
 }: {
   data: OccurrenceData;
   id: Id<"classes">;
   date: string;
+  header: ReactNode;
+  picker: ReactNode;
 }) {
   const [nextDate, setDate] = useState(data.date);
   const [time, setTime] = useState(hour.format(data.startsAt));
   const [teacher, setTeacher] = useState<Id<"teachers"> | "regular">(
     data.substituteTeacherId ?? "regular",
   );
+  const [cancelled, setCancelled] = useState(false);
   const change = useMutation(api.classSessions.changeStaffScheduleOccurrence);
+  const router = useRouter();
   const task = useTask();
-  const args = {
-    classId: id,
-    date,
-    revision: data.revision,
-    sessionId: data.sessionId,
-  };
+  const save = () =>
+    void task.run(async () => {
+      await change({
+        classId: id,
+        date,
+        revision: data.revision,
+        sessionId: data.sessionId,
+        change: cancelled
+          ? { type: "cancel" }
+          : {
+              type: "update",
+              date: nextDate,
+              startTime: time,
+              substituteTeacherId: teacher === "regular" ? null : teacher,
+            },
+      });
+      router.back();
+    });
   return (
-    <Card title={dateLabel(data.date) + " · " + hour.format(data.startsAt)}>
-      <Copy>{data.teacherNames.join(", ")}</Copy>
+    <AppPage
+      header={header}
+      footer={
+        data.canEdit && (
+          <ActionFooter>
+            <AppButton
+              label={task.busy ? "Salvando…" : "Confirmar alteração"}
+              disabled={task.busy}
+              onPress={() =>
+                cancelled
+                  ? confirm(
+                      "Cancelar aula?",
+                      "A alteração vale somente para esta ocorrência.",
+                      save,
+                    )
+                  : save()
+              }
+            />
+          </ActionFooter>
+        )
+      }
+    >
+      {picker}
       {data.canEdit ? (
-        <>
-          <DateField label="Nova data" value={nextDate} onChange={setDate} />
-          <Field
-            label="Horário de início (HH:MM)"
-            value={time}
-            onChangeText={setTime}
-          />
-          <Choose
-            label="Professor substituto"
-            value={teacher}
-            onChange={setTeacher}
-            options={[
-              { value: "regular", label: "Professores da programação" },
-              ...data.teachers.map((item) => ({
-                value: item._id,
-                label: item.name,
-              })),
-            ]}
-          />
-          <Button
-            label="Salvar alteração"
-            disabled={task.busy}
-            onPress={() =>
-              void task.run(() =>
-                change({
-                  ...args,
-                  change: {
-                    type: "update",
-                    date: nextDate,
-                    startTime: time,
-                    substituteTeacherId: teacher === "regular" ? null : teacher,
+        <View style={[appLayout.group, { marginTop: 8 }]}>
+          <AppText tone="heading">2. O que deseja fazer?</AppText>
+          <View style={[appLayout.inline, scheduleSegment]}>
+            {[
+              { label: "Ajustar data/prof.", cancel: false },
+              { label: "Cancelar aula", cancel: true },
+            ].map((option) => (
+              <Pressable
+                key={option.label}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: cancelled === option.cancel }}
+                style={[
+                  appLayout.fill,
+                  scheduleSegmentChoice,
+                  cancelled === option.cancel && {
+                    backgroundColor: appColors.card,
                   },
-                }),
-              )
-            }
-          />
-          <Button
-            label="Cancelar aula"
-            secondary
-            disabled={task.busy}
-            onPress={() =>
-              confirm(
-                "Cancelar aula?",
-                "A alteração vale somente para esta ocorrência.",
-                () =>
-                  void task.run(() =>
-                    change({ ...args, change: { type: "cancel" } }),
-                  ),
-              )
-            }
-          />
-        </>
+                ]}
+                onPress={() => setCancelled(option.cancel)}
+              >
+                <AppText tone="caption">{option.label}</AppText>
+              </Pressable>
+            ))}
+          </View>
+          <AppCard>
+            {cancelled ? (
+              <AppText tone="small">
+                Cancelar a aula de {dateLabel(data.date)} às{" "}
+                {hour.format(data.startsAt)}.
+              </AppText>
+            ) : (
+              <>
+                <View style={[appLayout.inline, { alignItems: "flex-end" }]}>
+                  <View style={appLayout.fill}>
+                    <AppDate
+                      label="Nova data"
+                      value={nextDate}
+                      onChange={setDate}
+                    />
+                  </View>
+                  <View style={appLayout.fill}>
+                    <AppTime
+                      label="Novo horário"
+                      value={time}
+                      onChange={setTime}
+                    />
+                  </View>
+                </View>
+                <AppChoose
+                  label="Professor substituto"
+                  value={teacher}
+                  onChange={setTeacher}
+                  options={[
+                    { value: "regular", label: "Professores da programação" },
+                    ...data.teachers.map((item) => ({
+                      value: item._id,
+                      label: item.name,
+                    })),
+                  ]}
+                />
+              </>
+            )}
+          </AppCard>
+        </View>
       ) : (
-        <Copy>
+        <AppText tone="small">
           {data.status === "Cancelled"
             ? "Aula cancelada."
             : "Esta ocorrência não está disponível para edição."}
-        </Copy>
+        </AppText>
       )}
       <Notice error={task.error} />
-    </Card>
+    </AppPage>
   );
 }
+
+const scheduleSegment = {
+  minHeight: 46,
+  padding: 4,
+  borderWidth: 1,
+  borderRadius: 12,
+  borderColor: appColors.border,
+  backgroundColor: appColors.pill,
+} as const;
+const scheduleSegmentChoice = {
+  minHeight: 36,
+  borderRadius: 8,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 export function ClassEditor({ id }: { id?: Id<"classes"> }) {
   const item = useQuery(
@@ -527,9 +863,9 @@ export function ClassEditor({ id }: { id?: Id<"classes"> }) {
   if (!teachers || !units || (id && item === undefined)) return <Pending />;
   if (id && !item)
     return (
-      <Page>
-        <Copy>Aula indisponível.</Copy>
-      </Page>
+      <AppPage header={<AppHeader back title="Aula recorrente" />}>
+        <AppText>Aula indisponível.</AppText>
+      </AppPage>
     );
   return (
     <ClassFields
@@ -566,119 +902,203 @@ function ClassFields({
   const task = useTask();
   const gym = units.find((item) => item._id === unit)?.gymId;
   const eligible = gym ? teachers : [];
+  const save = () =>
+    void task.run(async () => {
+      if (!gym || !unit) return;
+      if (
+        !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(start) ||
+        (duration !== item?.duration &&
+          (!/^\d+$/.test(duration) || Number(duration) < 1))
+      )
+        throw new Error("Confira o horário e a duração.");
+      const fields = {
+        classType: type,
+        level,
+        startHour: start,
+        duration,
+        weekDays: days,
+        gymIds: item?.unityIds[0] === unit ? item.gymIds : [gym],
+        unityIds: item?.unityIds[0] === unit ? item.unityIds : [unit],
+        teacherIds: assigned.filter((id) =>
+          eligible.some((teacher) => teacher._id === id),
+        ),
+      };
+      if (!fields.teacherIds.length)
+        throw new Error("Selecione pelo menos um professor.");
+      if (item) await update({ classId: item._id, ...fields });
+      else await create(fields);
+      router.back();
+    });
   return (
-    <Page>
-      <Title>{item ? "Editar aula" : "Nova aula"}</Title>
-      <Card title="Programação">
-        <Choose
-          label="Unidade"
-          value={unit}
-          onChange={setUnit}
-          options={units
-            .filter(
-              (item) =>
-                item.gymId &&
-                (!active.activeGymId || item.gymId === active.activeGymId),
-            )
-            .map((item) => ({
-              value: item._id,
-              label: item.name ?? item.address,
-            }))}
+    <AppPage
+      header={
+        <AppHeader
+          back
+          title={item ? "Editar aula recorrente" : "Nova aula recorrente"}
+          subtitle="Administrador · Grade semanal"
         />
-        <Choose
-          label="Modalidade"
-          value={type}
-          onChange={setType}
-          options={CLASS_TYPES.map((value) => ({
-            value,
-            label: value === "GI" ? "Gi" : "No-Gi",
-          }))}
-        />
-        <Choose
-          label="Nível"
-          value={level}
-          onChange={setLevel}
-          options={CLASS_LEVELS.map((value) => ({
-            value,
-            label: value === "Beginner" ? "Iniciante" : "Avançado",
-          }))}
-        />
-        <Field label="Início (HH:MM)" value={start} onChangeText={setStart} />
-        <Field
-          label="Duração (minutos)"
-          value={duration}
-          onChangeText={setDuration}
-          keyboardType="number-pad"
-        />
-      </Card>
-      <Card title="Dias da semana">
-        {WEEK_DAYS.map((day, i) => (
-          <Button
-            key={day}
-            label={dayLabels[i]}
-            secondary={!days.includes(day)}
-            onPress={() =>
-              setDays((value) =>
-                value.includes(day)
-                  ? value.filter((item) => item !== day)
-                  : [...value, day],
-              )
-            }
+      }
+      footer={
+        <ActionFooter>
+          <AppButton
+            label={task.busy ? "Salvando…" : "Salvar aula"}
+            disabled={task.busy || !gym || !unit || !days.length}
+            onPress={save}
           />
-        ))}
-      </Card>
-      <Card title="Professores">
-        {eligible.map((teacher) => (
-          <Button
-            key={teacher._id}
-            label={teacher.name}
-            secondary={!assigned.includes(teacher._id)}
-            onPress={() =>
-              setAssigned((ids) =>
-                ids.includes(teacher._id)
-                  ? ids.filter((id) => id !== teacher._id)
-                  : [...ids, teacher._id],
-              )
-            }
-          />
-        ))}
-        {!eligible.length && (
-          <Copy>Selecione uma unidade com professores cadastrados.</Copy>
-        )}
-      </Card>
-      <Notice error={task.error} />
-      <Button
-        label="Salvar aula"
-        disabled={task.busy || !gym || !unit || !days.length}
-        onPress={() =>
-          void task.run(async () => {
-            if (!gym || !unit) return;
-            if (
-              !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(start) ||
-              (duration !== item?.duration &&
-                (!/^\d+$/.test(duration) || Number(duration) < 1))
-            )
-              throw new Error("Confira o horário e a duração.");
-            const fields = {
-              classType: type,
-              level,
-              startHour: start,
-              duration,
-              weekDays: days,
-              gymIds: item?.unityIds[0] === unit ? item.gymIds : [gym],
-              unityIds: item?.unityIds[0] === unit ? item.unityIds : [unit],
-              teacherIds: assigned.filter((id) =>
-                eligible.some((teacher) => teacher._id === id),
-              ),
-            };
-            if (!fields.teacherIds.length)
-              throw new Error("Selecione pelo menos um professor.");
-            if (item) await update({ classId: item._id, ...fields });
-            else await create(fields);
-            router.back();
-          })
-        }
+        </ActionFooter>
+      }
+    >
+      <AppChoose
+        label="Unidade"
+        value={unit}
+        onChange={setUnit}
+        options={units
+          .filter(
+            (item) =>
+              item.gymId &&
+              (!active.activeGymId || item.gymId === active.activeGymId),
+          )
+          .map((item) => ({
+            value: item._id,
+            label: item.name || item.address,
+          }))}
       />
-    </Page>
+      <View style={appLayout.group}>
+        <AppText tone="label">Modalidade</AppText>
+        <View style={appLayout.inline}>
+          {CLASS_TYPES.map((value) => (
+            <AppButton
+              key={value}
+              style={appLayout.fill}
+              label={value === "GI" ? "GI (Kimono)" : "NO-GI"}
+              selected={type === value}
+              secondary={type !== value}
+              onPress={() => setType(value)}
+            />
+          ))}
+        </View>
+      </View>
+      <AppChoose
+        label="Nível"
+        value={level}
+        onChange={setLevel}
+        options={CLASS_LEVELS.map((value) => ({
+          value,
+          label: value === "Beginner" ? "Iniciante" : "Avançados",
+        }))}
+      />
+      <View style={[appLayout.inline, { alignItems: "flex-end" }]}>
+        <View style={appLayout.fill}>
+          <AppTime
+            label="Horário de início"
+            value={start}
+            onChange={setStart}
+          />
+        </View>
+        <View style={appLayout.fill}>
+          <AppField
+            label="Duração (min)"
+            mono
+            value={duration}
+            onChangeText={setDuration}
+            keyboardType="number-pad"
+          />
+        </View>
+      </View>
+      <View style={appLayout.group}>
+        <AppText tone="label">Dias da semana</AppText>
+        <View style={[appLayout.inline, { gap: 4 }]}>
+          {WEEK_DAYS.map((day, index) => (
+            <Pressable
+              key={day}
+              accessibilityRole="checkbox"
+              accessibilityLabel={dayLabels[index]}
+              accessibilityState={{ checked: days.includes(day) }}
+              style={[
+                weekdayButton,
+                {
+                  backgroundColor: days.includes(day)
+                    ? appColors.black
+                    : appColors.card,
+                },
+              ]}
+              onPress={() =>
+                setDays((value) =>
+                  value.includes(day)
+                    ? value.filter((item) => item !== day)
+                    : [...value, day],
+                )
+              }
+            >
+              <AppText
+                tone="caption"
+                style={{
+                  color: days.includes(day) ? appColors.card : appColors.ink,
+                }}
+              >
+                {dayLabels[index].slice(0, 3)}
+              </AppText>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+      <View style={appLayout.group}>
+        <AppText tone="label">Professores vinculados</AppText>
+        <AppCard style={{ gap: 0, padding: 0 }}>
+          {eligible.map((teacher, index) => {
+            const isSelected = assigned.includes(teacher._id);
+            return (
+              <Pressable
+                key={teacher._id}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: isSelected }}
+                style={[
+                  appLayout.inline,
+                  { padding: 12, minHeight: 56 },
+                  index < eligible.length - 1 && appLayout.divider,
+                ]}
+                onPress={() =>
+                  setAssigned((ids) =>
+                    ids.includes(teacher._id)
+                      ? ids.filter((id) => id !== teacher._id)
+                      : [...ids, teacher._id],
+                  )
+                }
+              >
+                <View style={appLayout.fill}>
+                  <AppText tone="heading">{teacher.name}</AppText>
+                  <AppText tone="small">
+                    {["Faixa " + BELT_LABELS[teacher.belt], teacher.role]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </AppText>
+                </View>
+                {isSelected ? (
+                  <Art name="selected" />
+                ) : (
+                  <Symbol name="radio" size={16} />
+                )}
+              </Pressable>
+            );
+          })}
+          {!eligible.length && (
+            <AppText tone="small" style={{ padding: 12 }}>
+              Selecione uma unidade com professores cadastrados.
+            </AppText>
+          )}
+        </AppCard>
+      </View>
+      <Notice error={task.error} />
+    </AppPage>
   );
 }
+
+const weekdayButton = {
+  flex: 1,
+  minHeight: 44,
+  alignItems: "center",
+  justifyContent: "center",
+  borderRadius: 8,
+  borderWidth: 1,
+  borderColor: appColors.border,
+} as const;
