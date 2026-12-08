@@ -4,3 +4,7 @@
 
 expo-env.d.ts
 # @end expo-cli
+
+# Expo Prebuild creates these native projects locally.
+/ios/
+/android/

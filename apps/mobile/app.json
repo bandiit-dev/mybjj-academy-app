@@ -1,14 +1,48 @@
 {
   "expo": {
-    "name": "MyBJJAcademy",
+    "name": "My BJJ Academy",
     "slug": "mybjjacademy-mobile",
     "scheme": "mybjjacademy",
     "version": "1.0.0",
+    "icon": "./assets/app-icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "platforms": ["ios", "android", "web"],
+    "platforms": ["ios", "android"],
     "experiments": {
       "typedRoutes": true
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#ffffff"
+        }
+      ],
+      [
+        "@clerk/expo",
+        {
+          "appleSignIn": false
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Selecione fotos para o cadastro ou o registro da aula.",
+          "cameraPermission": "Tire fotos para o cadastro ou o registro da aula.",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "ios": {
+      "bundleIdentifier": "com.igormiguelbs.mybjjacademy-mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Tire fotos para adicionar ao cadastro ou ao registro da aula.",
+        "NSPhotoLibraryUsageDescription": "Selecione fotos para adicionar ao cadastro ou ao registro da aula."
+      }
+    },
+    "android": {
+      "package": "com.igormiguelbs.mybjjacademymobile"
     }
   }
 }

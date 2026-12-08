@@ -1,0 +1,109 @@
+import { ClerkProvider, useAuth } from "@clerk/expo";
+import { tokenCache } from "@clerk/expo/token-cache";
+import { ConvexReactClient } from "convex/react";
+import { ConvexProviderWithClerk } from "convex/react-clerk";
+import { Stack } from "expo-router";
+import { useFonts } from "expo-font";
+import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
+import { Component, useEffect, type ReactNode } from "react";
+import { LaunchScreen } from "@/components/launch-screen";
+import { Button, Copy, Page, Title, colors } from "@/components/ui";
+
+// Convex appends its API paths directly to the deployment URL.
+const url = process.env.EXPO_PUBLIC_CONVEX_URL?.trim().replace(/\/+$/, "");
+const clerkKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
+const convex = url ? new ConvexReactClient(url) : null;
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+class AppErrorBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? (
+      <Page>
+        <Title>Não foi possível carregar a tela</Title>
+        <Copy>Confira a conexão e tente novamente.</Copy>
+        <Button
+          label="Tentar novamente"
+          onPress={() => this.setState({ failed: false })}
+        />
+      </Page>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
+function Routes() {
+  const { isLoaded, isSignedIn } = useAuth();
+  const [fontsLoaded, fontError] = useFonts({
+    "Geist-Regular": require("../../assets/fonts/Geist-Regular.ttf"),
+    "Geist-SemiBold": require("../../assets/fonts/Geist-SemiBold.ttf"),
+    "Geist-Bold": require("../../assets/fonts/Geist-Bold.ttf"),
+  });
+  const ready = isLoaded && (fontsLoaded || Boolean(fontError));
+  useEffect(() => {
+    if (ready) SplashScreen.hide();
+  }, [ready]);
+  if (!ready) return <LaunchScreen onLayout={SplashScreen.hide} />;
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.paper },
+      }}
+    >
+      <Stack.Protected guard={!isSignedIn}>
+        <Stack.Screen name="entrar" />
+      </Stack.Protected>
+      <Stack.Protected guard={Boolean(isSignedIn)}>
+        <Stack.Screen name="(secure)" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+function SessionRoutes({ client }: { client: ConvexReactClient }) {
+  const { isSignedIn, sessionId, sessionClaims } = useAuth();
+  // Native sign-in can deliver the session ID before its claims. Reset the
+  // Convex token fetcher when either the session or its token mode changes.
+  const tokenMode = sessionClaims?.aud === "convex" ? "session" : "template";
+  const key =
+    isSignedIn && sessionId ? `${sessionId}:${tokenMode}` : "signed-out";
+
+  return (
+    <ConvexProviderWithClerk key={key} client={client} useAuth={useAuth}>
+      <StatusBar style="dark" />
+      <AppErrorBoundary>
+        <Routes />
+      </AppErrorBoundary>
+    </ConvexProviderWithClerk>
+  );
+}
+
+export default function RootLayout() {
+  if (!convex || !clerkKey) {
+    SplashScreen.hide();
+    return (
+      <Page>
+        <Title>Ambiente indisponível</Title>
+        <Copy>
+          Configure os endereços do Convex e do Clerk para entrar no app.
+        </Copy>
+      </Page>
+    );
+  }
+  return (
+    <ClerkProvider publishableKey={clerkKey} tokenCache={tokenCache}>
+      <SessionRoutes client={convex} />
+    </ClerkProvider>
+  );
+}

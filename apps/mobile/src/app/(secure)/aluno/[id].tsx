@@ -1,0 +1,14 @@
+import { Stack, useLocalSearchParams } from "expo-router";
+import type { Id } from "@/lib/data";
+import { Access } from "@/lib/session";
+import { StudentDetails } from "@/screens/students";
+
+export default function Route() {
+  const { id } = useLocalSearchParams<{ id: Id<"students"> }>();
+  return (
+    <Access>
+      <Stack.Screen options={{ title: "Aluno" }} />
+      <StudentDetails id={id} />
+    </Access>
+  );
+}
