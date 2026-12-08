@@ -18,6 +18,7 @@ import {
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Choose, DateField } from "./ui";
+import { Wordmark } from "./wordmark";
 
 export const appColors = {
   paper: "#f7f3f2",
@@ -67,10 +68,6 @@ const artwork = {
     18,
   ],
   next: [require("../../assets/app-version/icons/next.png"), 16],
-  profileSwitch: [
-    require("../../assets/app-version/icons/switch-profile.png"),
-    16,
-  ],
   signOut: [require("../../assets/app-version/icons/sign-out.png"), 18],
   signOutSmall: [
     require("../../assets/app-version/icons/sign-out-small.png"),
@@ -293,7 +290,7 @@ export function AppHeader({
           </Pressable>
         )}
         {brand ? (
-          <AppWordmark />
+          <Wordmark width={184} style={styles.wordmark} />
         ) : (
           <View style={styles.fill}>
             <AppText tone="section">{title}</AppText>
@@ -657,6 +654,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   headerTrailing: { flexShrink: 1, alignItems: "flex-end" },
+  wordmark: { marginLeft: -20, flexShrink: 0 },
   brand: {
     flexShrink: 0,
     backgroundColor: "#1b1b1e",

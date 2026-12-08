@@ -19,10 +19,10 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { colors } from "@/components/ui";
+import { Wordmark } from "@/components/wordmark";
 
 const background = require("../../assets/login/background.png");
 const mail = require("../../assets/login/mail.png");
-const wordmark = require("../../assets/splash/logo.png");
 
 type Step = "email" | "password" | "emailCode" | "deviceCode";
 
@@ -257,23 +257,7 @@ export function SignInScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <View
-          style={[
-            styles.logoFrame,
-            { width: logoWidth, height: logoWidth / 4 },
-          ]}
-        >
-          <Image
-            accessibilityRole="image"
-            accessibilityLabel="My BJJ Academy"
-            source={wordmark}
-            style={{
-              width: logoWidth,
-              height: logoWidth,
-              top: -(logoWidth / 4) * 1.3226,
-            }}
-          />
-        </View>
+        <Wordmark width={logoWidth} style={styles.wordmark} />
 
         <View style={styles.content}>
           <View style={styles.headline}>
@@ -394,7 +378,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 24,
   },
-  logoFrame: { overflow: "hidden", marginBottom: 68, marginLeft: -10 },
+  wordmark: { marginBottom: 68, marginLeft: -10 },
   content: { width: "100%", maxWidth: 327, gap: 32 },
   headline: { gap: 12, alignItems: "center" },
   title: {

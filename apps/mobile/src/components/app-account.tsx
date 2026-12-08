@@ -2,15 +2,8 @@ import { useClerk } from "@clerk/expo";
 import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { View } from "react-native";
-import {
-  AppBadge,
-  AppButton,
-  AppChoose,
-  AppText,
-  Art,
-  appColors,
-} from "./app-version";
-import { Choose, Notice, useTask } from "./ui";
+import { AppButton, AppChoose, AppText, Art, appColors } from "./app-version";
+import { Notice, useTask } from "./ui";
 import { api } from "@/lib/data";
 
 function useAccounts() {
@@ -51,7 +44,6 @@ function useAccounts() {
     active: active && key(active),
     title: active ? title(active) : undefined,
     error: task.error,
-    busy: task.busy,
     select: (value: string) =>
       void task.run(async () => {
         const account = accounts?.find((item) => key(item) === value);
@@ -95,31 +87,6 @@ export function AccountSelector({
           </AppText>
         </>
       )}
-      <Notice error={accounts.error} />
-    </View>
-  );
-}
-
-export function AccountIndicator({ label }: { label: string }) {
-  const accounts = useAccounts();
-  if (accounts.options.length < 2) return <AppBadge>{label}</AppBadge>;
-  return (
-    <View>
-      <Choose
-        label="Trocar perfil ou academia"
-        hideLabel
-        options={accounts.options}
-        value={accounts.active}
-        onChange={accounts.select}
-        renderTrigger={(_, open) => (
-          <AppBadge
-            icon={<Art name="profileSwitch" />}
-            onPress={accounts.busy ? undefined : open}
-          >
-            {label}
-          </AppBadge>
-        )}
-      />
       <Notice error={accounts.error} />
     </View>
   );

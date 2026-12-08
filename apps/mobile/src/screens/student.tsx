@@ -18,11 +18,7 @@ import {
   appColors,
   appLayout,
 } from "@/components/app-version";
-import {
-  AccountIndicator,
-  AccountSelector,
-  AccountSignOut,
-} from "@/components/app-account";
+import { AccountSelector, AccountSignOut } from "@/components/app-account";
 import { Notice, Pending, confirm, useTask } from "@/components/ui";
 import { StudentAvatar } from "@/components/student-avatar";
 import {
@@ -54,20 +50,6 @@ function BeltLabel({
       Faixa {BELT_LABELS[belt].toLowerCase()} ·{" "}
       {degree ? degree + "º grau" : "Sem grau"}
     </AppText>
-  );
-}
-
-function StudentHeader({ profile }: Pick<Overview, "profile">) {
-  const name = profile.name.trim().split(/\s+/)[0];
-  return (
-    <AppHeader
-      brand
-      trailing={
-        <AccountIndicator
-          label={[name, profile.unitName].filter(Boolean).join(" · ")}
-        />
-      }
-    />
   );
 }
 
@@ -296,7 +278,7 @@ export function StudentHome() {
   const classes = date === today ? overview.classes : schedule;
   const calendarLabel = longDate.format(new Date(today + "T12:00:00Z"));
   return (
-    <AppPage header={<StudentHeader profile={profile} />}>
+    <AppPage header={<AppHeader brand />}>
       <View>
         <AppText tone="title">Olá, {profile.name.split(" ")[0]}</AppText>
         <AppText tone="small">
@@ -434,23 +416,12 @@ export function StudentSchedule({ initialDate }: { initialDate?: string }) {
   const [filter, setFilter] =
     useState<(typeof agendaStates)[number]["value"]>("all");
   const date = chosen ?? initialDate ?? today;
-  const overview = useQuery(api.studentPortal.getOverview, {
-    refreshDay: today,
-  });
   const entries = useQuery(api.studentPortal.getSchedule, { date });
   const filtered = entries?.filter(
     (entry) => filter === "all" || classState(entry, date, today) === filter,
   );
   return (
-    <AppPage
-      header={
-        overview ? (
-          <StudentHeader profile={overview.profile} />
-        ) : (
-          <AppHeader brand />
-        )
-      }
-    >
+    <AppPage header={<AppHeader brand />}>
       <View style={[appLayout.between, { flexWrap: "wrap" }]}>
         <AppText tone="title">Agenda de aulas</AppText>
         <AppChoose
@@ -518,7 +489,7 @@ export function StudentProfile() {
   if (!data) return <Pending />;
   const { profile, payments } = data;
   return (
-    <AppPage header={<StudentHeader profile={profile} />}>
+    <AppPage header={<AppHeader brand />}>
       <AppCard style={{ ...appLayout.inline, gap: 12, borderRadius: 16 }}>
         <StudentAvatar
           key={profile.studentId + profile.picture}

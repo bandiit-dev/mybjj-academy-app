@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
-import { AccountIndicator } from "@/components/app-account";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import {
@@ -67,16 +66,12 @@ export function className(item: Pick<Doc<"classes">, "classType" | "level">) {
 export function Classes() {
   const result = useQuery(api.classes.getStaffClasses, {});
   const units = useQuery(api.unities.getAllUnities, {});
-  const { displayName } = useProfile();
   const [modality, setModality] = useState<"all" | Doc<"classes">["classType"]>(
     "all",
   );
   const [unit, setUnit] = useState<"all" | Id<"unities">>("all");
   const router = useRouter();
   if (!result || !units) return <Pending />;
-  const selectedUnit =
-    units.find((item) => item._id === unit) ??
-    (units.length === 1 ? units[0] : undefined);
   const classes = result.classes.filter(
     (item) =>
       (modality === "all" || item.classType === modality) &&
@@ -86,20 +81,7 @@ export function Classes() {
     item.level === "Advanced" ? "Avançados" : "Iniciantes e Fundamentos";
   return (
     <AppList
-      header={
-        <AppHeader
-          brand
-          trailing={
-            <AccountIndicator
-              label={
-                selectedUnit?.name ||
-                selectedUnit?.address ||
-                (units.length ? "Todas as unidades" : displayName)
-              }
-            />
-          }
-        />
-      }
+      header={<AppHeader brand />}
       data={classes}
       itemKey={(item) => item._id}
       label={(item) =>

@@ -1,6 +1,6 @@
 # Design system
 
-Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the two App Version implementation passes.
+Last updated **2026-12-08** · implementation reviewed at `55f2157fa40ff3ff1aaee92e2521da60097a7310` with the current mobile header update.
 
 ## Visual foundations
 
@@ -20,7 +20,7 @@ The portal uses 14 px navigation, 12 px compact labels and 10 px secondary sideb
 
 The redesigned native views share branded safe-area headers, a role-aware tab bar, bordered cards, status badges, native date and time controls and fixed save actions. Student views share a belt graphic with degree markings and use a compact version in staff lists and the admin dashboard. Searchable lists combine a native search field with status, modality or unit filters. Class records use labeled camera controls, attendance buttons and a protected image preview. The launch view uses the Figma wordmark and full-viewport pattern at 30% opacity. [App Version primitives](../apps/mobile/src/components/app-version.tsx) · [Launch](../apps/mobile/src/components/launch-screen.tsx)
 
-The native sign-in screen uses the same wordmark asset as launch and bundles the Figma background and mail artwork. Its content stays scrollable with the keyboard open. The form shows validation and provider feedback inline. [Native login](../apps/mobile/src/screens/sign-in.tsx)
+The native sign-in screen and branded app headers share the same wordmark asset used on launch. Unit and role context are available in the account screen. The sign-in screen bundles the Figma background and mail artwork. Its content stays scrollable with the keyboard open. The form shows validation and provider feedback inline. [Native login](../apps/mobile/src/screens/sign-in.tsx)
 
 ## Components and interaction
 

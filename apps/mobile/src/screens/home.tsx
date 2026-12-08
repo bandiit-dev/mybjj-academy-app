@@ -2,11 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { BeltGraphic } from "@/components/belt-graphic";
 import { useUser } from "@clerk/expo";
 import { AppState, Pressable, View } from "react-native";
-import {
-  AccountIndicator,
-  AccountSelector,
-  AccountSignOut,
-} from "@/components/app-account";
+import { AccountSelector, AccountSignOut } from "@/components/app-account";
 import {
   AppAvatar,
   AppBadge,
@@ -67,26 +63,10 @@ function TeacherHome() {
   const history = useQuery(api.classSessions.getTeacherClassHistory, {
     refreshMonth: month,
   });
-  const teacher = useQuery(api.teachers.getCurrentTeacher, {});
-  const units = useQuery(api.unities.getAllUnities, {});
-  const unit = units?.find((entry) => teacher?.unityIds.includes(entry._id));
   const name = history?.teacher.name ?? profile.displayName;
 
   return (
-    <AppPage
-      header={
-        <AppHeader
-          brand
-          trailing={
-            <AccountIndicator
-              label={[unit?.name || unit?.address, "Professor"]
-                .filter(Boolean)
-                .join(" · ")}
-            />
-          }
-        />
-      }
-    >
+    <AppPage header={<AppHeader brand />}>
       <View
         style={[appLayout.inline, { gap: 12, marginTop: 8, marginBottom: 8 }]}
       >
@@ -177,7 +157,6 @@ function AdminHome() {
   const students = useQuery(api.students.getAllStudents, {});
   const units = useQuery(api.unities.getAllUnities, {});
   const teachers = useQuery(api.teachers.getAllTeachers, {});
-  const currentTeacher = useQuery(api.teachers.getCurrentTeacher, {});
   const presence = useQuery(api.enrollments.getMonthlyPresence, { month });
   const taught = useQuery(api.classSessions.getMonthlyTeachingCounts, {
     month,
@@ -202,9 +181,6 @@ function AdminHome() {
       : "skip",
   );
   if (!students || !units || !teachers) return <Pending />;
-  const unit =
-    units.find((item) => currentTeacher?.unityIds.includes(item._id)) ??
-    units[0];
   const recent = [...students]
     .sort((a, b) => b._creationTime - a._creationTime)
     .slice(0, 2);
@@ -246,20 +222,7 @@ function AdminHome() {
     router.push({ pathname: "/aluno/[id]", params: { id } });
 
   return (
-    <AppPage
-      header={
-        <AppHeader
-          brand
-          trailing={
-            <AccountIndicator
-              label={[unit?.name || unit?.address, "Admin"]
-                .filter(Boolean)
-                .join(" · ")}
-            />
-          }
-        />
-      }
-    >
+    <AppPage header={<AppHeader brand />}>
       <View style={appLayout.between}>
         <View style={appLayout.fill}>
           <AppText tone="label">{monthName(month)}</AppText>
@@ -583,8 +546,6 @@ function StaffAccount() {
   const router = useRouter();
   const { user } = useUser();
   const teacher = useQuery(api.teachers.getCurrentTeacher, {});
-  const units = useQuery(api.unities.getAllUnities, {});
-  const unit = units?.find((entry) => teacher?.unityIds.includes(entry._id));
   const role = profile.isAdmin ? "Administrador" : "Professor";
   const name = teacher?.name ?? profile.displayName;
   const entries = profile.isAdmin
@@ -630,20 +591,7 @@ function StaffAccount() {
       ] as const);
 
   return (
-    <AppPage
-      header={
-        <AppHeader
-          brand
-          trailing={
-            <AccountIndicator
-              label={[unit?.name || unit?.address, role]
-                .filter(Boolean)
-                .join(" · ")}
-            />
-          }
-        />
-      }
-    >
+    <AppPage header={<AppHeader brand />}>
       <AppCard style={{ borderRadius: 16 }}>
         <View style={appLayout.between}>
           <AppAvatar name={name} uri={teacher?.picture || user?.imageUrl} />
