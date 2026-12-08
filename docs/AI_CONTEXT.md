@@ -1,6 +1,6 @@
 # My BJJ Academy AI context
 
-Generated **2026-12-08**, workspace HEAD `f5e3ece681baca8f69224fd48763ec2a477ed8dc`.
+Generated **2026-12-08**, workspace HEAD `0435e11ca8b70ca629d73983be3d247400dd147b`.
 
 Generated from the repository documentation. The source documents distinguish inspected implementation from recommendations and provider settings that require verification. Coverage labels describe the analyzed source code. This export contains no runtime configuration values or customer records.
 
@@ -90,7 +90,7 @@ The pnpm workspace contains the three apps, the Convex backend, shared TypeScrip
 
 ### Authentication and data flow
 
-1. Clerk authenticates the user through the embedded portal UI or native mobile AuthView. Convex validates RS256 JWTs against the configured issuer and audience `convex`. Clients can use the Clerk session token with that audience or request the legacy `convex` template.
+1. Clerk authenticates the user through the embedded portal UI or the native mobile sign-in screen. Mobile uses Clerk's sign-in hooks for email, password and email-code steps and opens Clerk AuthView for account creation and additional access methods. Convex validates RS256 JWTs against the configured issuer and audience `convex`. Clients can use the Clerk session token with that audience or request the legacy `convex` template.
 2. The account resolver uses verified Clerk email to link eligible pending profiles. Provisioning checks for an existing verified Clerk account before creating an invitation. The server derives the invitation origin from `APP_URL`.
 3. The backend resolves the active academy and profile from memberships and a persisted selection. A role in one academy grants access only within the selected academy. A guardian selection also carries the selected student ID for actions that require it.
 4. Server-side role, relationship and paid-academy checks gate domain functions. The client combines Convex auth and onboarding status to render the correct view. On mobile, the session ID and token mode key the Convex provider scope so a change from the sign-in token template to the session token refreshes that scope.
@@ -118,7 +118,7 @@ Convex is the authorization boundary. UI route gates are navigation aids. Field 
 | Marketing, plans and FAQ | Implemented | Visitors can compare plans, browse features by role and contact the team. | Landing `/` uses role tabs, plans, FAQ and contact CTAs. | Contact links open external channels. |
 | Legal pages and search metadata | Implemented | Visitors and search engines can find public policies and site metadata. | Landing privacy and terms, sitemap, robots, canonical metadata and social card. | Provider indexing and legal review are external. |
 | Analytics consent and events | Implemented | Visitors choose analytics consent. Operators can measure landing interactions. | Landing cookie banner and GTM container, GA4. | Signups and billing conversions are outside the landing events. |
-| Sign-in, invitations and account linking | Implemented | All account holders use Clerk. Admins invite staff or students and reuse eligible existing accounts. | Portal `/`, mobile `/entrar`, Convex onboarding and provisioning. | Requires Clerk environment and verified identity. |
+| Sign-in, invitations and account linking | Implemented | All account holders use Clerk. Admins invite staff or students and reuse eligible existing accounts. | Portal `/`, mobile email-first `/entrar`, Convex onboarding and provisioning. | Requires Clerk environment and verified identity. Mobile delegates account creation and additional access methods to Clerk's native view. |
 | Initial academy setup | Implemented | Billing owner creates the tenant after access is verified. | Web `/assinatura` → `/onboarding`. The mobile gate supports setup with active billing. | Trial and paid checkout are web actions. |
 | Academy and profile switching | Implemented | Multi-role users and families select a linked academy or dependent. | Web sidebar, native account and session gate. | Only existing allowed profiles. Disabled students cannot use the student portal. |
 | Academy settings and units | Implemented | Admins manage contact details, affiliation label, location, branding and tuition configuration. | Web `/academia`, `/unidades` and forms, plus native Academy and Units. | The old team directory is withdrawn. |
@@ -149,8 +149,11 @@ My BJJ Academy uses a monochrome wordmark, a black or white shell depending on t
 | Portal | Geist with Arial fallback. Ink `#09090b`, muted `#71717a`, border `#e4e4e7`, paper `#faf9f6`, card `#ffffff`, active sidebar `#27272a`, inactive nav `#a1a1aa`, focus token `--green: #9e9e9e`. The token name is historical. |
 | Landing | Google Sans Flex Variable, Arial fallback. White `#ffffff`, black `#000000`, Tailwind grays and white copy over darkened hero photography. |
 | Native | Bundled Geist Regular, Semibold and Bold. Paper `#faf9f6`, ink `#09090b`, muted `#62626c`, border `#e4e4e7`, card `#ffffff`, green `#14532d`, red `#991b1b`. |
+| Native sign-in | Inter Bold for the 32 dp heading and Inter Medium for the 12 dp subtitle and 14 dp controls. The Figma gradient runs from `#1e2022` to black. The heading and subtitle use `#eeeeee`. White fields and buttons use `#1a1c1e` text and 10 dp corners. |
 
 The portal uses 14 px navigation, 12 px compact labels and 10 px secondary sidebar text. Most cards use 16–24 px of spacing and rounded borders. The 240 px desktop sidebar uses 24 px vertical and 16 px horizontal padding with 8 px link corners. Web auth cards use a shadow of `0 4px 20px rgba(0, 0, 0, 0.06)` above the background pattern. Native cards use 16 dp padding and corner radius with a 1 dp border and 12 dp inner gaps. Native text uses 26 dp page titles, 16 dp section headings and fields, and 14 dp body copy with 21 dp line height. Native fields and buttons have a 46 dp minimum height and 10 dp radius. Landing sizes flow from Tailwind classes, with larger headings, generous section spacing, rounded CTA links and restrained shadows.
+
+The native sign-in screen uses the same wordmark asset as launch and bundles the Figma background and mail artwork. Its content stays scrollable with the keyboard open. The form shows validation and provider feedback inline. Native login
 
 ### Components and interaction
 
@@ -223,7 +226,7 @@ Tabs and stack screens are React Native. Files in parentheses organize the route
 
 | View and route | Access | Layout, data and actions | API and source |
 | --- | --- | --- | --- |
-| Launch and Entrar `/entrar` | Public. | Branded launch screen, native Clerk AuthView, signs in or creates account. The root boundary shows an environment error or an app error when appropriate. | Clerk, `onboarding.resolvePortalAccount`. Launch screen · Login |
+| Launch and Entrar `/entrar` | Public. | Branded launch and a dark login screen with an email-first form. Offers password or email code according to the account, plus email verification when Clerk requires device confirmation. Account creation, recovery and additional methods are available in the native Clerk view. Invalid fields and failed attempts show inline feedback. | Clerk, `onboarding.resolvePortalAccount`. Launch screen · Login |
 | Home `/` | Admin, teacher, student. | Card summaries and links scoped by role. Staff see operation/teaching summaries. Students see week, today and attendance actions, with date and confirmation dialogs. | `studentPortal`, `enrollments`, `classes`, `classSessions`, `graduations`, `students`, `teachers`, `unities`. Home · Student |
 | Aulas `/aulas` | Staff or student. | Staff search scheduled templates and open history. Student agenda uses date controls and shows attendance choices. | `classes.getStaffClasses`, `studentPortal`, `enrollments`. Classes · Student |
 | Conta `/conta` | Authenticated. | Profile switching and logout. Students see profile, graduation and tuition. Admin links open administrative screens. | `onboarding`, `studentPortal`, `graduations`, `studentPhotos`. Account · Student profile |

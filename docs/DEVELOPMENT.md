@@ -52,6 +52,7 @@ Use a native development or Release build for Clerk's native AuthView. From the 
 
 - **Sessão indisponível.** Check the Convex URL, Clerk publishable key, configured issuer and token audience for the same deployment. Check a fresh sign-in as well as an existing cached session. The root provider remounts on session or token-mode changes.
 - **iOS native setup.** Verify `pod --version`, the selected Xcode toolchain and the correct signing team. Build as the signed-in Mac user. When troubleshooting generated native code, inspect any uncommitted native edits before regenerating.
+- **Outdated iPhone app name.** The Expo name is set in [app.json](../apps/mobile/app.json). If a previously generated iOS project still uses an older name, check `CFBundleDisplayName` in its `Info.plist` before rebuilding. Install the rebuilt app over the existing installation using the same bundle identifier.
 - **Stripe unavailable or wrong return origin.** Check the Convex secrets, price and webhook pairing for test/live mode. `APP_URL` should be your admin portal origin. Refer to [deployment](DEPLOYMENT.md).
 - **Payments no longer loading after backend deploy.** Confirm the academy-student link backfill completed before deploying clients that need the index.
 

@@ -40,7 +40,7 @@ The pnpm workspace contains the three apps, the Convex backend, shared TypeScrip
 
 ## Authentication and data flow
 
-1. Clerk authenticates the user through the embedded portal UI or native mobile AuthView. Convex validates RS256 JWTs against the configured issuer and audience `convex`. Clients can use the Clerk session token with that audience or request the legacy `convex` template.
+1. Clerk authenticates the user through the embedded portal UI or the native mobile sign-in screen. Mobile uses Clerk's sign-in hooks for email, password and email-code steps and opens Clerk AuthView for account creation and additional access methods. Convex validates RS256 JWTs against the configured issuer and audience `convex`. Clients can use the Clerk session token with that audience or request the legacy `convex` template.
 2. The account resolver uses verified Clerk email to link eligible pending profiles. Provisioning checks for an existing verified Clerk account before creating an invitation. The server derives the invitation origin from `APP_URL`.
 3. The backend resolves the active academy and profile from memberships and a persisted selection. A role in one academy grants access only within the selected academy. A guardian selection also carries the selected student ID for actions that require it.
 4. Server-side role, relationship and paid-academy checks gate domain functions. The client combines Convex auth and onboarding status to render the correct view. On mobile, the session ID and token mode key the Convex provider scope so a change from the sign-in token template to the session token refreshes that scope.

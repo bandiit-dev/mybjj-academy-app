@@ -16,6 +16,7 @@ Significant repository changes are grouped using [Keep a Changelog](https://keep
 
 ### Changed
 
+- Matched the native email-first login to the Figma design and added branded password and email-code steps.
 - Set the Starter active-student limit to 50 (`0952295`).
 - Updated belt tracking to show next-belt timing and student rank history (`0834a06`, `8989f4c`).
 - Updated landing presentation and SEO (`c456c6c`, `dea1e40`).
