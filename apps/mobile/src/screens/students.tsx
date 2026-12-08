@@ -586,7 +586,16 @@ function StudentBilling({ id }: { id: Id<"students"> }) {
   const unpaid = data.periods.filter(
     (period) => !period.paid && period.periodStart <= today,
   );
-  const visible = data.periods.slice(0, shown);
+  const visible = [...data.periods]
+    .sort((a, b) => {
+      const aFuture = a.periodStart > today;
+      const bFuture = b.periodStart > today;
+      if (aFuture !== bFuture) return aFuture ? 1 : -1;
+      return aFuture
+        ? a.periodStart.localeCompare(b.periodStart)
+        : b.periodStart.localeCompare(a.periodStart);
+    })
+    .slice(0, shown);
   const selectedPeriod = data.periods.find(
     (period) => periodKey(period) === selection?.key,
   );
