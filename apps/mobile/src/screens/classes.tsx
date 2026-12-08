@@ -14,7 +14,6 @@ import {
   AppHeader,
   AppList,
   AppPage,
-  AppTabs,
   AppText,
   AppTime,
   Art,
@@ -82,6 +81,7 @@ export function Classes() {
   return (
     <AppList
       header={<AppHeader brand />}
+      tabs="navigator"
       data={classes}
       itemKey={(item) => item._id}
       label={(item) =>
@@ -279,7 +279,7 @@ export function ClassHistory({ id }: { id: Id<"classes"> }) {
           }
         />
       }
-      footer={<AppTabs active="/aulas" />}
+      tabs={{ active: "/aulas", admin: result.isAdmin }}
     >
       <View style={appLayout.inline}>
         {result.canManageSchedule && (

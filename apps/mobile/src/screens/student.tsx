@@ -278,7 +278,7 @@ export function StudentHome() {
   const classes = date === today ? overview.classes : schedule;
   const calendarLabel = longDate.format(new Date(today + "T12:00:00Z"));
   return (
-    <AppPage header={<AppHeader brand />}>
+    <AppPage header={<AppHeader brand />} tabs="navigator">
       <View>
         <AppText tone="title">Olá, {profile.name.split(" ")[0]}</AppText>
         <AppText tone="small">
@@ -421,7 +421,7 @@ export function StudentSchedule({ initialDate }: { initialDate?: string }) {
     (entry) => filter === "all" || classState(entry, date, today) === filter,
   );
   return (
-    <AppPage header={<AppHeader brand />}>
+    <AppPage header={<AppHeader brand />} tabs="navigator">
       <View style={[appLayout.between, { flexWrap: "wrap" }]}>
         <AppText tone="title">Agenda de aulas</AppText>
         <AppChoose
@@ -489,7 +489,7 @@ export function StudentProfile() {
   if (!data) return <Pending />;
   const { profile, payments } = data;
   return (
-    <AppPage header={<AppHeader brand />}>
+    <AppPage header={<AppHeader brand />} tabs="navigator">
       <AppCard style={{ ...appLayout.inline, gap: 12, borderRadius: 16 }}>
         <StudentAvatar
           key={profile.studentId + profile.picture}

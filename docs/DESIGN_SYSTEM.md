@@ -1,6 +1,6 @@
 # Design system
 
-Last updated **2026-12-08** · implementation reviewed at `55f2157fa40ff3ff1aaee92e2521da60097a7310` with the current mobile header update.
+Last updated **2026-12-08** · implementation reviewed at `b78f647b948f739eefcbba79abe5ef3057da1a42` with the floating mobile navigation changes.
 
 ## Visual foundations
 
@@ -18,7 +18,7 @@ The portal uses 14 px navigation, 12 px compact labels and 10 px secondary sideb
 
 [Portal styles](../apps/admin/app/styles.css) · [Landing styles](../apps/landing/app/globals.css) · [Native primitives and tokens](../apps/mobile/src/components/ui.tsx)
 
-The redesigned native views share branded safe-area headers, a role-aware tab bar, bordered cards, status badges, native date and time controls and fixed save actions. Student views share a belt graphic with degree markings and use a compact version in staff lists and the admin dashboard. Searchable lists combine a native search field with status, modality or unit filters. Class records use labeled camera controls, attendance buttons and a protected image preview. The launch view uses the Figma wordmark and full-viewport pattern at 30% opacity. [App Version primitives](../apps/mobile/src/components/app-version.tsx) · [Launch](../apps/mobile/src/components/launch-screen.tsx)
+The redesigned native views share branded safe-area headers, a floating, role-aware tab bar, bordered cards, status badges, native date and time controls and fixed save actions. Student views share a belt graphic with degree markings and use a compact version in staff lists and the admin dashboard. Searchable lists combine a native search field with status, modality or unit filters. Class records use labeled camera controls, attendance buttons and a protected image preview. The launch view uses the Figma wordmark and full-viewport pattern at 30% opacity. [App Version primitives](../apps/mobile/src/components/app-version.tsx) · [Launch](../apps/mobile/src/components/launch-screen.tsx)
 
 The native sign-in screen and branded app headers share the same wordmark asset used on launch. Unit and role context are available in the account screen. The sign-in screen bundles the Figma background and mail artwork. Its content stays scrollable with the keyboard open. The form shows validation and provider feedback inline. [Native login](../apps/mobile/src/screens/sign-in.tsx)
 
@@ -26,7 +26,7 @@ The native sign-in screen and branded app headers share the same wordmark asset 
 
 | Pattern | Portal | Landing and native |
 | --- | --- | --- |
-| Navigation | Dark sticky sidebar, breadcrumb and page action header. Drawer on smaller screens. Role-aware links, profile selector where applicable and logout. | Landing header uses section anchors with centered smooth scrolling, portal CTAs and a shared footer. Native uses safe areas, three bottom tabs and stack routes for details. |
+| Navigation | Dark sticky sidebar, breadcrumb and page action header. Drawer on smaller screens. Role-aware links, profile selector where applicable and logout. | Landing header uses section anchors with centered smooth scrolling, portal CTAs and a shared footer. Native floats the tab bar above scrolling content and uses safe-area clearance so the last item remains reachable. Administrators have five tabs. Teachers and students have three. Details use stack routes. |
 | Buttons and forms | Black primary buttons, outlined secondary buttons, semantic labels and focus outlines. Input, select with inset chevron, date/time, textarea, HEX input, photo picker and field messages. | Landing `ActionLink` carries CTA styling. Native uses `Button`, `Field`, `Choose` and `DateField` with native date picker and keyboard handling. |
 | Cards and data | Bordered white cards, dashboard tiles, tabular rows, horizontal scrolling for wide tables and compact badges. Use shared pagination where available. Belts use color, stripe variations and text. | Landing uses plan cards and feature cards with hover motion. Native uses compact rows, cards and searchable `FlatList` views. |
 | Icons and photos | Local portal SVG assets, wordmark image, fallback initials on student rows, photo enlargement dialogs. | Landing uses component-scoped vectors and design images. Native uses Ionicons, bundled brand images and camera or library selection. |

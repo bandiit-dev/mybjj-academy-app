@@ -1,6 +1,6 @@
 # Architecture
 
-Last updated **2026-12-08** · implementation reviewed at `313016d8f1b91b4d9ce0877367dc84f1d60aaa88` with the two App Version implementation passes.
+Last updated **2026-12-08** · implementation reviewed at `b78f647b948f739eefcbba79abe5ef3057da1a42` with the floating mobile navigation changes.
 
 ## System overview
 
@@ -36,7 +36,7 @@ The pnpm workspace contains the three apps, the Convex backend, shared TypeScrip
 
 - **Landing.** File-based pages render marketing and legal screen components built from atoms, molecules and organisms. Tailwind 4 and Google Sans Flex define the public presentation. Its CTAs link to the portal with an optional plan selection. Consent controls loading Google Tag Manager. [Routes](../apps/landing/app) · [Components](../apps/landing/src/components)
 - **Portal.** Next.js handles routing, Clerk middleware, response headers and the photo proxy. Client components subscribe to typed Convex queries and invoke mutations and actions. Server-side middleware authenticates deep links and injects a CSP nonce. A client access gate selects onboarding, subscription, admin, staff or student views. [Routes](../apps/admin/app) · [Provider and access gate](../apps/admin/src/providers/convex-client-provider.tsx)
-- **Mobile.** Expo Router separates login from secured routes and exposes role-aware tabs. React Native screens use Convex directly and share its generated types. Convex hooks own server state. React state handles local forms, selections, errors and pending interactions. SecureStore-backed Clerk token caching persists authentication. [Router](../apps/mobile/src/app) · [Profile gate](../apps/mobile/src/lib/session.tsx)
+- **Mobile.** Expo Router separates login from secured routes and exposes role-aware tabs. A guarded tab group includes the faculty directory and tuition for administrators, while retaining their existing paths. React Native screens use Convex directly and share its generated types. Convex hooks own server state. React state handles local forms, selections, errors and pending interactions. SecureStore-backed Clerk token caching persists authentication. [Router](../apps/mobile/src/app) · [Profile gate](../apps/mobile/src/lib/session.tsx)
 
 ## Authentication and data flow
 

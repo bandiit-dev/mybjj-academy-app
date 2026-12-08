@@ -10,7 +10,6 @@ import {
   AppCard,
   AppChoose,
   AppList,
-  AppTabs,
   AppHeader,
   AppPage,
   AppText,
@@ -66,7 +65,7 @@ function TeacherHome() {
   const name = history?.teacher.name ?? profile.displayName;
 
   return (
-    <AppPage header={<AppHeader brand />}>
+    <AppPage header={<AppHeader brand />} tabs="navigator">
       <View
         style={[appLayout.inline, { gap: 12, marginTop: 8, marginBottom: 8 }]}
       >
@@ -222,7 +221,7 @@ function AdminHome() {
     router.push({ pathname: "/aluno/[id]", params: { id } });
 
   return (
-    <AppPage header={<AppHeader brand />}>
+    <AppPage header={<AppHeader brand />} tabs="navigator">
       <View style={appLayout.between}>
         <View style={appLayout.fill}>
           <AppText tone="label">{monthName(month)}</AppText>
@@ -591,7 +590,7 @@ function StaffAccount() {
       ] as const);
 
   return (
-    <AppPage header={<AppHeader brand />}>
+    <AppPage header={<AppHeader brand />} tabs="navigator">
       <AppCard style={{ borderRadius: 16 }}>
         <View style={appLayout.between}>
           <AppAvatar name={name} uri={teacher?.picture || user?.imageUrl} />
@@ -672,7 +671,7 @@ export function Payments() {
   if (!academy || pageStatus === "LoadingFirstPage") return <Pending />;
   if (!academy.indexed || !academy.gymId)
     return (
-      <AppPage header={header} footer={<AppTabs active="/conta" />}>
+      <AppPage header={header} tabs="navigator">
         <AppText tone="small">
           {!academy.indexed
             ? "O índice de mensalidades ainda não está disponível neste ambiente."
@@ -701,7 +700,7 @@ export function Payments() {
   return (
     <AppList
       header={header}
-      footer={<AppTabs active="/conta" />}
+      tabs="navigator"
       data={rows}
       itemKey={(item) => item.id}
       label={(item) => item.name}

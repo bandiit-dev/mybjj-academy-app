@@ -20,7 +20,6 @@ import {
   AppHeader,
   AppList,
   AppPage,
-  AppTabs,
   AppText,
   Art,
   appLayout,
@@ -81,7 +80,7 @@ export function Students() {
           }
         />
       }
-      footer={<AppTabs active="/conta" />}
+      tabs={{ active: "/conta", admin: true }}
       data={visible}
       label={(item) => item.name}
       itemKey={(item) => item._id}

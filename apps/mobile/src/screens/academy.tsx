@@ -15,7 +15,6 @@ import {
   AppHeader,
   AppList,
   AppPage,
-  AppTabs,
   AppText,
   Art,
   Symbol,
@@ -70,7 +69,7 @@ export function Units() {
           }
         />
       }
-      footer={<AppTabs active="/conta" />}
+      tabs={{ active: "/conta", admin: true }}
       data={units}
       itemKey={(item) => item._id}
       label={(item) => [item.name, item.address].join(" ")}
@@ -611,7 +610,7 @@ export function Teachers() {
           }
         />
       }
-      footer={<AppTabs active="/conta" />}
+      tabs="navigator"
       data={teachers}
       itemKey={(item) => item._id}
       label={(item) => [item.name, ...unitNames(item.unityIds)].join(" ")}
@@ -844,7 +843,13 @@ export function TeacherHistory({ id }: { id?: Id<"teachers"> }) {
     item.teacherIds.includes(data.teacher.id),
   );
   return (
-    <AppPage header={header} footer={<AppTabs active="/conta" />}>
+    <AppPage
+      header={header}
+      tabs={{
+        active: data.isAdmin && id ? "/professores" : "/conta",
+        admin: data.isAdmin,
+      }}
+    >
       <AppCard style={[appLayout.inline, { borderRadius: 16 }]}>
         <AppAvatar
           name={data.teacher.name}

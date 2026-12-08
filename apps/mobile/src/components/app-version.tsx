@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
   type StyleProp,
   type TextStyle,
@@ -308,13 +309,16 @@ export function AppHeader({
 export function AppPage({
   header,
   footer,
+  tabs,
   children,
 }: {
   header: ReactNode;
   footer?: ReactNode;
+  tabs?: ScreenTabs;
   children: ReactNode;
 }) {
   const { bottom } = useSafeAreaInsets();
+  const { clearance } = useFloatingTabLayout();
   return (
     <KeyboardAvoidingView
       style={styles.page}
@@ -325,12 +329,20 @@ export function AppPage({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: footer ? 16 : Math.max(16, bottom) },
+          {
+            paddingBottom: tabs
+              ? clearance
+              : footer
+                ? 16
+                : Math.max(16, bottom),
+          },
         ]}
+        scrollIndicatorInsets={tabs ? { bottom: clearance } : undefined}
       >
         {children}
       </ScrollView>
       {footer}
+      {tabs && tabs !== "navigator" && <AppTabs {...tabs} />}
     </KeyboardAvoidingView>
   );
 }
@@ -457,6 +469,7 @@ export function AppAvatar({
 export function AppList<T>({
   header,
   footer,
+  tabs,
   data,
   label,
   placeholder,
@@ -467,6 +480,7 @@ export function AppList<T>({
 }: {
   header: ReactNode;
   footer?: ReactNode;
+  tabs?: ScreenTabs;
   data: readonly T[];
   label: (item: T) => string;
   placeholder: string;
@@ -476,6 +490,7 @@ export function AppList<T>({
   beforeSearch?: ReactNode;
 }) {
   const [search, setSearch] = useState("");
+  const { clearance } = useFloatingTabLayout();
   const normalize = (value: string) =>
     value
       .normalize("NFD")
@@ -492,7 +507,11 @@ export function AppList<T>({
         data={filtered}
         keyboardShouldPersistTaps="handled"
         keyExtractor={itemKey}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          tabs && { paddingBottom: clearance },
+        ]}
+        scrollIndicatorInsets={tabs ? { bottom: clearance } : undefined}
         ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 16 }}>
@@ -521,6 +540,7 @@ export function AppList<T>({
         renderItem={({ item }) => <>{render(item)}</>}
       />
       {footer}
+      {tabs && tabs !== "navigator" && <AppTabs {...tabs} />}
     </View>
   );
 }
@@ -772,67 +792,132 @@ const styles = StyleSheet.create({
     borderColor: appColors.border,
     backgroundColor: appColors.card,
   },
+  floatingTabBar: {
+    position: "absolute",
+    flexDirection: "row",
+    padding: 4,
+    borderWidth: 1,
+    borderRadius: 999,
+    borderColor: appColors.border,
+    backgroundColor: appColors.card,
+    shadowColor: appColors.black,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 6,
+    zIndex: 10,
+  },
+  tabItem: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  selectedTabItem: { backgroundColor: "#e9e5e5" },
 });
 
-export const staffTabs = [
-  { label: "Início", icon: "home", route: "/" },
-  { label: "Aulas", icon: "calendar", route: "/aulas" },
-  { label: "Mais", icon: "menu", route: "/conta" },
+const appTabs = [
+  { label: "Início", icon: "home", route: "/", screen: "index" },
+  { label: "Aulas", icon: "calendar", route: "/aulas", screen: "aulas" },
+  {
+    label: "Profs",
+    accessibilityLabel: "Professores",
+    icon: "teacher",
+    route: "/professores",
+    screen: "professores",
+    admin: true,
+  },
+  {
+    label: "Pagam.",
+    accessibilityLabel: "Mensalidades",
+    icon: "payments",
+    route: "/mensalidades",
+    screen: "mensalidades",
+    admin: true,
+  },
+  { label: "Mais", icon: "menu", route: "/conta", screen: "conta" },
 ] as const;
+
+type AppTabRoute = (typeof appTabs)[number]["route"];
+type ScreenTabs =
+  | "navigator"
+  | { active: AppTabRoute; admin?: boolean; student?: boolean };
+
+export function appTabRoute(screen: string): AppTabRoute {
+  return appTabs.find((tab) => tab.screen === screen)?.route ?? "/";
+}
+
+function useFloatingTabLayout() {
+  const { bottom, left, right } = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const bottomGap = Math.max(16, bottom);
+  const height = Math.max(
+    54,
+    Math.ceil(40 + typography.caption.lineHeight * fontScale),
+  );
+  return {
+    bar: {
+      bottom: bottomGap,
+      left: left + 16,
+      right: right + 16,
+      minHeight: height,
+    },
+    clearance: bottomGap + height + 12,
+  };
+}
 
 export function AppTabs({
   active,
+  admin,
   student,
   onNavigate,
 }: {
-  active: "/" | "/aulas" | "/conta";
+  active: AppTabRoute;
+  admin?: boolean;
   student?: boolean;
-  onNavigate?: (route: (typeof staffTabs)[number]["route"]) => void;
+  onNavigate?: (route: AppTabRoute) => void;
 }) {
   const router = useRouter();
-  const { bottom } = useSafeAreaInsets();
+  const { bar } = useFloatingTabLayout();
+  const visibleTabs = appTabs.filter((tab) => admin || !("admin" in tab));
   return (
-    <View
-      style={{
-        backgroundColor: appColors.card,
-        flexDirection: "row",
-        borderTopWidth: 1,
-        borderColor: appColors.border,
-        paddingHorizontal: 12,
-        paddingTop: 4,
-        paddingBottom: Math.max(4, bottom),
-      }}
-    >
-      {staffTabs.map((tab) => {
+    <View style={[styles.floatingTabBar, bar]}>
+      {visibleTabs.map((tab) => {
         const selected = active === tab.route;
         const profile = student && tab.route === "/conta";
+        const label = profile ? "Perfil" : tab.label;
         return (
           <Pressable
             key={tab.route}
             accessibilityRole="tab"
+            accessibilityLabel={
+              "accessibilityLabel" in tab ? tab.accessibilityLabel : label
+            }
             accessibilityState={{ selected }}
             onPress={() =>
               onNavigate ? onNavigate(tab.route) : router.dismissTo(tab.route)
             }
-            style={{
-              flex: 1,
-              minHeight: 46,
-              justifyContent: "center",
-              alignItems: "center",
-              gap: 4,
-            }}
+            style={[styles.tabItem, selected && styles.selectedTabItem]}
           >
             <Symbol
               name={profile ? "person" : tab.icon}
               filled={selected}
               color={selected ? appColors.black : appColors.muted}
             />
-            <AppText
-              tone="caption"
-              style={{ color: selected ? appColors.black : appColors.muted }}
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.text,
+                typography.caption,
+                { color: selected ? appColors.black : appColors.muted },
+              ]}
             >
-              {profile ? "Perfil" : tab.label}
-            </AppText>
+              {label}
+            </Text>
           </Pressable>
         );
       })}
