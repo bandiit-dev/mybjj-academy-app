@@ -1,6 +1,6 @@
 # @mybjj/backend
 
-Convex backend package for MyBJJAcademy.
+Convex backend for My BJJ Academy. See the [data model](../../docs/DATA_MODEL.md), [API reference](../../docs/API_REFERENCE.md) and [deployment reference](../../docs/DEPLOYMENT.md).
 
 ## Commands
 
@@ -38,8 +38,7 @@ Each send is rechecked against recent payments and recorded in
 
 The admin form saves students without app access by default. Email and phone are
 optional for these academy records, and no Clerk user or invitation is created.
-Checking the account option requires an email and sends a Clerk invitation.
-Students without a `clerkUserId` cannot be linked automatically by contact email.
+Checking the account option requires a login email. Provisioning links a matching verified account, or sends a Clerk invitation. An unlinked contact email alone does not confer account access. A guardian can access dependents linked through account provisioning.
 Date of birth is optional for both existing and new students and uses `YYYY-MM-DD`.
 
 The belt options include all twelve youth belts. Teachers additionally support
@@ -47,18 +46,9 @@ The belt options include all twelve youth belts. Teachers additionally support
 
 ## Portal images
 
-Student/professor photos and academy/team logos use JPG/PNG file inputs with a
-2 MB limit. The browser previews the selection and sends Base64 to
-`images.uploadBase64` when the form is saved. Only authenticated administrators
-can upload. The backend validates MIME type, file signatures, encoding and size,
-then decodes the bytes into Convex File Storage.
+Teacher photos and academy/team logos use the admin-only `images.uploadBase64` flow with a serving URL. Student photos use `studentPhotos.upload` and attach a private image ID to the student record. The portal streams the file through its authenticated photo endpoint. Native reads through an authorized Convex action. These uploads accept validated JPG or PNG up to 2 MiB. Class-session photos use a separate authorized JPEG flow and expire after 180 days.
 
-The `images` table tracks the storage ID, serving URL, original filename, type,
-size, uploading user and timestamp. Domain records keep the serving URL in their
-existing `picture`, `branding.logoUrl` or `logo` fields. Existing image URLs are
-preserved when no new file is selected. Replaced images are retained in storage.
-
-Sync the new schema and functions with `pnpm dev:backend` before using uploads.
+For legacy student images, run `studentPhotos:migrateLegacyPhotos` on the matching Convex deployment with `{}`. If the result includes a `nextCursor`, repeat with `{"cursor":"<nextCursor>"}` until it returns null. Review `unresolved` for missing or external files and URLs still used by other profiles or logos. The migration can revoke old URLs by deleting their files after conversion. Review the shared references before re-running it.
 
 ## Student plans and manual payments
 
@@ -101,16 +91,11 @@ yet been saved; saving an empty value explicitly clears the displayed name.
 
 ## Dashboard monthly presence
 
-`enrollments.getMonthlyPresence` accepts a `YYYY-MM` month and counts confirmed
-student/session enrollments for classes dated within that month, including future
-classes in the month. It excludes cancelled classes, cancelled enrollments,
-deleted students and records outside the admin's academies. One student counts
-once per class session; `studentCount` counts distinct enrolled students. This is
-an enrollment-based summary, separate from teacher-marked attendance records.
+`enrollments.getMonthlyPresence` accepts a `YYYY-MM` month and reports staff-verified presence separately from pending student confirmations. Staff marks override confirmations. Absent students and cancelled sessions are excluded. Distinct verified attendees, the most-attended started session and turnout by modality are reported for the selected academy.
 
 ## Portal subscription (Stripe)
 
-The portal costs **R$39.90 per academy per month**. Clerk remains responsible for
+Starter costs **R$39.90 per academy per month** and Full costs **R$99.90 per academy per month**. Clerk remains responsible for
 sign-in/sign-up. Signed-in administrators without a paid period go to
 `/assinatura`. New owners pay before academy setup; setup atomically attaches the
 paid billing account to the academy. Other admins of that academy share its
@@ -191,7 +176,7 @@ owner can then select a paid plan. The trial allows 25 active students, Starter
 allows 50, and Full has no active-student limit. Administrators'
 backend domain operations enforce the paid academy scope; the UI refreshes its
 access check every 30 seconds. Billing routes remain available for recovery.
-Regular student/teacher mobile access retains its existing role rules.
+Teachers and students also require eligible academy entitlement. The platform billing workflow is handled by the owner in the web portal.
 
 Missing Stripe configuration shows a payment-unavailable message and keeps the
 portal blocked. Automated tests mock Stripe and verify signatures, paid invoice

@@ -1,12 +1,6 @@
 # Admin Portal (`apps/admin`)
 
-Next.js App Router scaffold for internal management.
-
-Includes:
-
-- Clerk provider scaffold
-- Convex client provider
-- Minimal home page with a sample query card
+Responsive Next.js App Router portal for academy staff, students and guardians. Clerk authenticates users and Convex resolves academy, role, profile and entitlement. See the [view inventory](../../docs/APPLICATION_VIEWS.md#web-portal) and [configuration guide](../../docs/DEVELOPMENT.md#environment-variables).
 
 ## Run
 
@@ -36,9 +30,8 @@ local port. These tests do not create accounts or send invitations.
 
 ## Subscription access
 
-The embedded login is unchanged. After authentication, unpaid academy admins and
-new owners go to `/assinatura`; Stripe confirms payment on the backend before
-access is granted. New owners then complete academy setup. `/academia` includes
+After authentication, unpaid academy admins and new owners go to `/assinatura`.
+Stripe confirms entitlement before the backend grants access. New owners then complete academy setup. `/academia` includes
 plan price, paid period, renewal/cancellation details and subscription management.
 
 See [backend subscription setup](../../packages/backend/README.md#portal-subscription-stripe)

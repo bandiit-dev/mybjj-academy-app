@@ -1,0 +1,42 @@
+# Changelog
+
+Last updated **2026-12-08** · implementation reviewed at `f5e3ece681baca8f69224fd48763ec2a477ed8dc`.
+
+Significant repository changes are grouped using [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) categories. There are no Git release tags in the analyzed checkout. Historical entries summarize selected commits under Unreleased without inferring release dates or deployed versions.
+
+## [Unreleased]
+
+### Added
+
+- Established repository agent guidance, centralized architecture and product documentation and a reproducible AI context export.
+- Added native role-based Expo screens for academy, staff, students and guardians (`f5e3ece`).
+- Added class photos, protected student photo viewing, date-based session controls, attendance tools and operational reports (`25a62aa`, `a4dd248`, `a75fca0`, `75a01a3`, `c351ca2`).
+- Added family linking/profile switching, tuition management, reminder emails, privacy case/retention workspaces and landing analytics (`b271394`, `4e7ba4e`, `c02888f`, `842def8`, `bf131e0`, `85e1c62`).
+- Added Starter and Full plan choices and trial support (`3977690`, `7460730`).
+
+### Changed
+
+- Set the Starter active-student limit to 50 (`0952295`).
+- Updated belt tracking to show next-belt timing and student rank history (`0834a06`, `8989f4c`).
+- Updated landing presentation and SEO (`c456c6c`, `dea1e40`).
+
+### Deprecated
+
+- The legacy team-management interface was replaced by academy affiliation. The old route redirects to the academy view.
+- Stored custom graduation rules remain in the schema for compatibility. Current projections use the built-in next-belt reference.
+
+### Removed
+
+- Replaced the prior mobile implementation with a new React Native route and component structure (`f5e3ece`).
+
+### Fixed
+
+- Preserved trial plan intent through signup (`a2106b5`).
+- Fixed a mobile drawer logout visibility issue (`830d98a`).
+- Addressed product QA regressions before the native mobile refactor (`636113f`).
+
+### Security
+
+- Hardened tenant and role authorization for classes/sessions and teams, response projections, Clerk token audience and invitation destinations (`6766a93`, `40a10b3`, `ae93ef1`).
+- Added scoped student photos, web security headers, throttling, CSP reporting and class-photo retention (`09d76ed`, `7930a65`, `79448ed`).
+- Added payment change audit records and CI dependency inventory (`61c7475`).

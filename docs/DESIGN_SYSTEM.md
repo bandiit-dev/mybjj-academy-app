@@ -1,0 +1,36 @@
+# Design system
+
+Last updated **2026-12-08** · implementation reviewed at `f5e3ece681baca8f69224fd48763ec2a477ed8dc`.
+
+## Visual foundations
+
+My BJJ Academy uses a monochrome wordmark, a black or white shell depending on the surface, and a jiu-jitsu pattern in the auth and native launch screens. UI content is in Brazilian Portuguese. Academy logo and primary/secondary HEX values are stored as tenant settings. The built-in palette defines the main portal controls and surfaces.
+
+| Surface | Type and real palette |
+| --- | --- |
+| Portal | Geist with Arial fallback. Ink `#09090b`, muted `#71717a`, border `#e4e4e7`, paper `#faf9f6`, card `#ffffff`, active sidebar `#27272a`, inactive nav `#a1a1aa`, focus token `--green: #9e9e9e`. The token name is historical. |
+| Landing | Google Sans Flex Variable, Arial fallback. White `#ffffff`, black `#000000`, Tailwind grays and white copy over darkened hero photography. |
+| Native | Bundled Geist Regular, Semibold and Bold. Paper `#faf9f6`, ink `#09090b`, muted `#62626c`, border `#e4e4e7`, card `#ffffff`, green `#14532d`, red `#991b1b`. |
+
+The portal uses 14 px navigation, 12 px compact labels and 10 px secondary sidebar text. Most cards use 16–24 px of spacing and rounded borders. The 240 px desktop sidebar uses 24 px vertical and 16 px horizontal padding with 8 px link corners. Web auth cards use a shadow of `0 4px 20px rgba(0, 0, 0, 0.06)` above the background pattern. Native cards use 16 dp padding and corner radius with a 1 dp border and 12 dp inner gaps. Native text uses 26 dp page titles, 16 dp section headings and fields, and 14 dp body copy with 21 dp line height. Native fields and buttons have a 46 dp minimum height and 10 dp radius. Landing sizes flow from Tailwind classes, with larger headings, generous section spacing, rounded CTA links and restrained shadows.
+
+[Portal styles](../apps/admin/app/styles.css) · [Landing styles](../apps/landing/app/globals.css) · [Native primitives and tokens](../apps/mobile/src/components/ui.tsx)
+
+## Components and interaction
+
+| Pattern | Portal | Landing and native |
+| --- | --- | --- |
+| Navigation | Dark sticky sidebar, breadcrumb and page action header. Drawer on smaller screens. Role-aware links, profile selector where applicable and logout. | Landing header uses section anchors with centered smooth scrolling, portal CTAs and a shared footer. Native uses safe areas, three bottom tabs and stack routes for details. |
+| Buttons and forms | Black primary buttons, outlined secondary buttons, semantic labels and focus outlines. Input, select with inset chevron, date/time, textarea, HEX input, photo picker and field messages. | Landing `ActionLink` carries CTA styling. Native uses `Button`, `Field`, `Choose` and `DateField` with native date picker and keyboard handling. |
+| Cards and data | Bordered white cards, dashboard tiles, tabular rows, horizontal scrolling for wide tables and compact badges. Use shared pagination where available. Belts use color, stripe variations and text. | Landing uses plan cards and feature cards with hover motion. Native uses compact rows, cards and searchable `FlatList` views. |
+| Icons and photos | Local portal SVG assets, wordmark image, fallback initials on student rows, photo enlargement dialogs. | Landing uses component-scoped vectors and design images. Native uses Ionicons, bundled brand images and camera or library selection. |
+| Dialogs and feedback | Attendance picker, student date and attendance confirmation, graduation/payment editors and photo dialogs. React Toastify uses its standard appearance at top right. Use inline copy for persistent or field-specific feedback. | Landing FAQ accordion and cookie choice banner. Native uses `Modal` for selections and photos, `Alert` for confirmation and inline `Notice` for errors. |
+| Loading, empty, error | Data-dependent loading text, table empty states and validation copy. Missing access has a dedicated state. | Native uses `Pending`, no-result copy and retry or logout on account errors. Landing content renders without waiting for analytics. |
+
+[Portal auth layout](../apps/admin/src/components/auth-page-layout.tsx) · [Attendance picker](../apps/admin/src/components/session-attendance-picker.tsx) · [Toast container](../apps/admin/src/components/portal-toasts.tsx) · [Landing components](../apps/landing/src/components) · [Native photo UI](../apps/mobile/src/components/photo.tsx)
+
+## Responsive and accessibility behavior
+
+The portal uses CSS breakpoints to stack grids, collapse navigation into a drawer and preserve scrolling for tables. Landing layouts switch with Tailwind responsive utilities. Animation and smooth scroll honor reduced-motion preferences through CSS and anchor handling. The native app is portrait-oriented and uses touchable rows, safe-area insets, scrollable forms and platform controls. Existing accessibility measures include web focus indicators, action labels, expandable state, semantic headings and image alternatives. Native primitives mark controls by role and disabled/selected state where supported.
+
+Keyboard and screen-reader coverage for custom dialogs, accessibility text scaling and all touch layouts require verification. [Roadmap recommendations](ROADMAP.md)
