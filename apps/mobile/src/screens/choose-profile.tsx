@@ -7,11 +7,11 @@ import {
   AppCard,
   AppPage,
   AppText,
-  AppWordmark,
   Art,
   appLayout,
 } from "@/components/app-version";
 import { Notice, useTask } from "@/components/ui";
+import { Wordmark } from "@/components/wordmark";
 import { api } from "@/lib/data";
 
 export type ProfileChoice = FunctionReturnType<
@@ -56,7 +56,7 @@ export function ChooseProfile({
       }
     >
       <View style={{ paddingTop: top + 12, gap: 16, marginBottom: 8 }}>
-        <AppWordmark large />
+        <Wordmark width={208} style={{ marginLeft: -20 }} />
         <View style={{ gap: 6 }}>
           <AppText tone="title">Qual perfil você quer acessar?</AppText>
           <AppText>

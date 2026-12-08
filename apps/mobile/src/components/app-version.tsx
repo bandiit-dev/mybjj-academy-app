@@ -38,7 +38,6 @@ export const appVersionFonts = {
   "Instrument-Semibold": require("../../assets/app-version/fonts/InstrumentSans_600SemiBold.ttf"),
   "RedHat-Semibold": require("../../assets/app-version/fonts/RedHatText_600SemiBold.ttf"),
   "RedHat-Bold": require("../../assets/app-version/fonts/RedHatText_700Bold.ttf"),
-  "RedHat-BoldItalic": require("../../assets/app-version/fonts/RedHatText_700Bold_Italic.ttf"),
   "RedHat-Mono": require("../../assets/app-version/fonts/RedHatMono_500Medium.ttf"),
   "RedHat-MonoSemibold": require("../../assets/app-version/fonts/RedHatMono_600SemiBold.ttf"),
   "Material-Outline": require("../../assets/app-version/fonts/MaterialSymbols-0.ttf"),
@@ -240,23 +239,6 @@ export function AppButton({
         {label}
       </AppText>
     </Pressable>
-  );
-}
-
-export function AppWordmark({ large }: { large?: boolean }) {
-  return (
-    <View
-      style={[
-        styles.brand,
-        large && { alignSelf: "flex-start", paddingHorizontal: 12 },
-      ]}
-    >
-      <Text
-        style={[styles.brandText, large && { fontSize: 16, lineHeight: 22 }]}
-      >
-        MYBJJACADEMY
-      </Text>
-    </View>
   );
 }
 
@@ -675,21 +657,6 @@ const styles = StyleSheet.create({
   },
   headerTrailing: { flexShrink: 1, alignItems: "flex-end" },
   wordmark: { marginLeft: -20, flexShrink: 0 },
-  brand: {
-    flexShrink: 0,
-    backgroundColor: "#1b1b1e",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-    transform: [{ skewX: "-9deg" }],
-  },
-  brandText: {
-    color: "#f3f0f4",
-    fontFamily: "RedHat-BoldItalic",
-    fontSize: 14,
-    lineHeight: 20,
-    transform: [{ skewX: "9deg" }],
-  },
   content: { padding: 16, gap: 16 },
   text: {
     color: appColors.ink,
