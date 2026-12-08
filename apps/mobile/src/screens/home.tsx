@@ -1,3 +1,5 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { BeltGraphic } from "@/components/belt-graphic";
 import { useUser } from "@clerk/expo";
 import { AppState, Pressable, View } from "react-native";
 import {
@@ -10,6 +12,9 @@ import {
   AppBadge,
   AppButton,
   AppCard,
+  AppChoose,
+  AppList,
+  AppTabs,
   AppHeader,
   AppPage,
   AppText,
@@ -21,17 +26,7 @@ import {
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import {
-  Button,
-  Card,
-  Choose,
-  Copy,
-  Page,
-  Pending,
-  Row,
-  SearchList,
-  Title,
-} from "@/components/ui";
+import { Pending } from "@/components/ui";
 import {
   api,
   BELT_LABELS,
@@ -44,7 +39,6 @@ import {
 } from "@/lib/data";
 import { useProfile } from "@/lib/session";
 import { StudentHome, StudentProfile } from "./student";
-import { className } from "./classes";
 
 export function Home() {
   const profile = useProfile();
@@ -183,218 +177,397 @@ function AdminHome() {
   const students = useQuery(api.students.getAllStudents, {});
   const units = useQuery(api.unities.getAllUnities, {});
   const teachers = useQuery(api.teachers.getAllTeachers, {});
-  const classes = useQuery(api.classes.getAllClasses, {});
+  const currentTeacher = useQuery(api.teachers.getCurrentTeacher, {});
   const presence = useQuery(api.enrollments.getMonthlyPresence, { month });
   const taught = useQuery(api.classSessions.getMonthlyTeachingCounts, {
     month,
   });
   const gyms = useQuery(api.gyms.getAllGyms, {});
   const gym = profile.activeGymId ?? gyms?.[0]?._id;
-  const [studentsPage, setStudentsPage] = useState(0);
-  const [classPage, setClassPage] = useState(0);
   const [rankPage, setRankPage] = useState(0);
   const active = students?.filter((item) => item.plan.isActive) ?? [];
-  const rankIds = active
-    .slice(rankPage * 8, rankPage * 8 + 8)
-    .map((item) => item._id);
+  const page = Math.min(
+    rankPage,
+    Math.max(0, Math.ceil(active.length / 8) - 1),
+  );
+  const rankIds = active.slice(page * 8, page * 8 + 8).map((item) => item._id);
   const ranking = useQuery(
     api.graduations.listCandidates,
     gym && rankIds.length
-      ? { gymId: gym, refreshDay: today, studentIds: rankIds }
+      ? {
+          gymId: gym,
+          refreshDay: today,
+          studentIds: rankIds,
+        }
       : "skip",
   );
-  if (!students || !units || !teachers || !classes) return <Pending />;
-  const belts = new Map<string, number>();
-  for (const student of students) {
-    const label = BELT_LABELS[student.belt];
-    belts.set(label, (belts.get(label) ?? 0) + 1);
-  }
+  if (!students || !units || !teachers) return <Pending />;
+  const unit =
+    units.find((item) => currentTeacher?.unityIds.includes(item._id)) ??
+    units[0];
+  const recent = [...students]
+    .sort((a, b) => b._creationTime - a._creationTime)
+    .slice(0, 2);
+  const highest = presence?.mostAttendedClass;
+  const modality = presence?.popularClassTypes;
+  const ordered = [...(ranking ?? [])].sort((a, b) =>
+    a.progress.referenceDate.localeCompare(b.progress.referenceDate),
+  );
+  const teacherTotals = teachers
+    .map((teacher) => ({
+      teacher,
+      total: taught?.find((item) => item.teacherId === teacher._id)?.total ?? 0,
+    }))
+    .sort((a, b) => b.total - a.total);
+  const youngBelts = /^(Gray|Yellow|Orange|Green)/;
+  const displayedBelts = (
+    [
+      "White",
+      "Blue",
+      "Purple",
+      "Brown",
+      "Black",
+      "Gray",
+      "Coral",
+      "Red",
+    ] as const
+  )
+    .map((belt) => ({
+      belt,
+      label: belt === "Gray" ? "Infantil" : BELT_LABELS[belt],
+      count: students.filter((student) =>
+        belt === "Gray" ? youngBelts.test(student.belt) : student.belt === belt,
+      ).length,
+    }))
+    .filter(
+      (item) => item.count || (item.belt !== "Coral" && item.belt !== "Red"),
+    );
+  const studentDetails = (id: Id<"students">) =>
+    router.push({ pathname: "/aluno/[id]", params: { id } });
 
   return (
-    <Page>
-      <Title>Olá, {profile.displayName.split(" ")[0]}.</Title>
-      <Card title="Visão geral">
-        <Row
-          title={active.length + " alunos ativos"}
-          detail={students.length - active.length + " inativos"}
-          onPress={() => router.push("/alunos")}
+    <AppPage
+      header={
+        <AppHeader
+          brand
+          trailing={
+            <AccountIndicator
+              label={[unit?.name || unit?.address, "Admin"]
+                .filter(Boolean)
+                .join(" · ")}
+            />
+          }
         />
-        <Row
-          title={teachers.length + " professores"}
-          onPress={() => router.push("/professores")}
+      }
+    >
+      <View style={appLayout.between}>
+        <View style={appLayout.fill}>
+          <AppText tone="label">{monthName(month)}</AppText>
+          <AppText tone="title">Visão Geral</AppText>
+        </View>
+        <AppButton
+          label="Criar aula"
+          icon={<Art name="add" />}
+          onPress={() => router.push("/aula/editar")}
         />
-        <Row
-          title={units.length + " unidades"}
-          onPress={() => router.push("/unidades")}
-        />
-      </Card>
-      <Card title="Presença no mês">
-        {presence && (
-          <>
-            <Copy>
-              {presence.verifiedPresences} presenças validadas ·{" "}
-              {presence.pendingConfirmations} confirmações pendentes
-            </Copy>
-            <Copy>{presence.studentCount} alunos participaram</Copy>
-            {presence.mostAttendedClass && (
-              <Row
-                title="Aula com mais presenças"
-                detail={
-                  presence.mostAttendedClass.title +
-                  " · " +
-                  presence.mostAttendedClass.presentCount
-                }
-                onPress={() =>
-                  router.push({
-                    pathname: "/sessao/[id]",
-                    params: { id: presence.mostAttendedClass!.sessionId },
-                  })
-                }
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push("/alunos")}
+      >
+        <AppCard style={appLayout.between}>
+          <View style={[appLayout.fill, { gap: 6 }]}>
+            <AppText tone="label">Total de alunos</AppText>
+            <AppText tone="number">{students.length}</AppText>
+            <View style={[appLayout.inline, { flexWrap: "wrap" }]}>
+              <AppBadge tone="positive">{active.length} ativos</AppBadge>
+              <AppBadge tone="danger">
+                {students.length - active.length} inativos
+              </AppBadge>
+            </View>
+          </View>
+          <Symbol name="students" size={24} filled />
+        </AppCard>
+      </Pressable>
+      <View style={appLayout.inline}>
+        {(
+          [
+            {
+              title: "Professores",
+              value: teachers.length,
+              icon: "teacher",
+              route: "/professores",
+            },
+            {
+              title: "Unidades",
+              value: units.length,
+              icon: "unit",
+              route: "/unidades",
+            },
+          ] as const
+        ).map((metric) => (
+          <Pressable
+            key={metric.route}
+            style={appLayout.fill}
+            accessibilityRole="button"
+            onPress={() => router.push(metric.route)}
+          >
+            <AppCard>
+              <View style={appLayout.between}>
+                <AppText tone="label">{metric.title}</AppText>
+                <Symbol name={metric.icon} />
+              </View>
+              <AppText tone="title">{metric.value}</AppText>
+            </AppCard>
+          </Pressable>
+        ))}
+      </View>
+      <View style={[appLayout.group, { marginTop: 8 }]}>
+        <AppText tone="section">Presença mensal</AppText>
+        <AppCard>
+          <View style={appLayout.between}>
+            <View style={appLayout.fill}>
+              <AppText tone="number">
+                {presence?.verifiedPresences ?? "—"}
+              </AppText>
+              <AppText tone="small">presenças validadas pela equipe</AppText>
+            </View>
+            {presence && <AppBadge>{presence.studentCount} alunos</AppBadge>}
+          </View>
+          <View style={appLayout.divider} />
+          <View style={appLayout.between}>
+            <AppText tone="small" style={appLayout.fill}>
+              Confirmações sem validação
+            </AppText>
+            <AppBadge tone="warning">
+              {presence
+                ? presence.pendingConfirmations + " pendentes"
+                : "Carregando"}
+            </AppBadge>
+          </View>
+        </AppCard>
+      </View>
+      <View style={[appLayout.group, { marginTop: 8 }]}>
+        <AppText tone="section">Destaques do mês</AppText>
+        {highest ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              router.push({
+                pathname: "/sessao/[id]",
+                params: { id: highest.sessionId },
+              })
+            }
+          >
+            <AppCard style={appLayout.between}>
+              <View style={[appLayout.fill, { gap: 6 }]}>
+                <AppText tone="label">Aula com mais presenças</AppText>
+                <AppText tone="heading">
+                  {highest.title} ({hour.format(highest.startsAt)})
+                </AppText>
+                <AppText tone="small">
+                  {highest.presentCount} presenças validadas
+                </AppText>
+              </View>
+              <Ionicons
+                name="trophy-outline"
+                size={24}
+                color={appColors.black}
               />
-            )}
-            {!!presence.popularClassTypes.length && (
-              <Row
-                title="Modalidades mais procuradas"
-                detail={presence.popularClassTypes
-                  .map((entry) => entry.type)
-                  .join(", ")}
-              />
-            )}
-          </>
+            </AppCard>
+          </Pressable>
+        ) : (
+          <AppCard>
+            <AppText tone="small">
+              {presence
+                ? "Nenhuma presença validada neste mês."
+                : "Carregando destaques…"}
+            </AppText>
+          </AppCard>
         )}
-      </Card>
-      <Card title="Alunos">
-        {students
-          .slice(studentsPage * 10, studentsPage * 10 + 10)
-          .map((item) => (
-            <Row
+        {!!modality?.length && (
+          <AppCard>
+            <AppText tone="label">
+              {modality.length === 1
+                ? "Modalidade mais procurada"
+                : "Modalidades mais procuradas"}
+            </AppText>
+            {modality.map((item) => {
+              const percent = presence?.verifiedPresences
+                ? Math.round(
+                    (item.presentCount / presence.verifiedPresences) * 100,
+                  )
+                : 0;
+              return (
+                <View key={item.type} style={appLayout.between}>
+                  <View style={appLayout.fill}>
+                    <AppText tone="heading">
+                      {item.type === "GI" ? "GI (Kimono)" : "NO-GI"}
+                    </AppText>
+                    <AppText tone="small">
+                      {percent}% das presenças no mês
+                    </AppText>
+                  </View>
+                  <AppText tone="heading">{item.presentCount}</AppText>
+                </View>
+              );
+            })}
+          </AppCard>
+        )}
+      </View>
+      <View style={[appLayout.group, { marginTop: 8 }]}>
+        <View style={appLayout.between}>
+          <AppText tone="section">Alunos recentes</AppText>
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => router.push("/alunos")}
+          >
+            <AppText tone="label">Ver alunos</AppText>
+          </Pressable>
+        </View>
+        <AppCard style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+          {recent.map((item, index) => (
+            <Pressable
               key={item._id}
-              title={item.name}
-              detail={
-                item.plan.type +
-                " · " +
-                (item.plan.isActive ? "Ativo" : "Inativo")
-              }
+              accessibilityRole="button"
+              style={[
+                appLayout.inline,
+                { padding: 12, minHeight: 62 },
+                index < recent.length - 1 && appLayout.divider,
+              ]}
+              onPress={() => studentDetails(item._id)}
+            >
+              <AppAvatar name={item.name} size={36} light={index % 2 === 1} />
+              <View style={appLayout.fill}>
+                <AppText tone="heading">{item.name}</AppText>
+                <AppText tone="small">
+                  Plano {item.plan.type} · {BELT_LABELS[item.belt]}
+                </AppText>
+              </View>
+              <AppBadge tone={item.plan.isActive ? "positive" : "danger"}>
+                {item.plan.isActive ? "Ativo" : "Inativo"}
+              </AppBadge>
+            </Pressable>
+          ))}
+          {!recent.length && (
+            <AppText tone="small" style={{ padding: 12 }}>
+              Nenhum aluno cadastrado.
+            </AppText>
+          )}
+        </AppCard>
+      </View>
+      <View style={[appLayout.group, { marginTop: 8 }]}>
+        <AppText tone="section">Próximas trocas de faixa</AppText>
+        {ordered.map((item) => (
+          <Pressable
+            key={item.studentId}
+            accessibilityRole="button"
+            onPress={() => studentDetails(item.studentId)}
+          >
+            <AppCard>
+              <View style={appLayout.between}>
+                <AppText tone="heading" style={appLayout.fill}>
+                  {item.name}
+                </AppText>
+                <AppText tone="monoSmall">
+                  {dateLabel(item.progress.referenceDate)}
+                </AppText>
+              </View>
+              <View style={appLayout.inline}>
+                <BeltGraphic mini belt={item.belt} />
+                <AppText tone="small" style={appLayout.fill}>
+                  {BELT_LABELS[item.belt]} → {item.progress.nextBeltLabel} ·{" "}
+                  {item.progress.daysRemaining
+                    ? "Faltam " + item.progress.daysRemaining + " dias"
+                    : "Tempo mínimo atingido"}
+                </AppText>
+              </View>
+            </AppCard>
+          </Pressable>
+        ))}
+        {!ordered.length && (
+          <AppText tone="small">
+            {rankIds.length && ranking === undefined
+              ? "Carregando graduações…"
+              : "Nenhum prazo de troca para os alunos exibidos."}
+          </AppText>
+        )}
+        {active.length > 8 && (
+          <View style={appLayout.inline}>
+            {page > 0 && (
+              <AppButton
+                compact
+                secondary
+                label="Anteriores"
+                onPress={() => setRankPage(page - 1)}
+              />
+            )}
+            {(page + 1) * 8 < active.length && (
+              <AppButton
+                compact
+                secondary
+                label="Próximos alunos"
+                onPress={() => setRankPage(page + 1)}
+              />
+            )}
+          </View>
+        )}
+      </View>
+      <View style={[appLayout.group, { marginTop: 8 }]}>
+        <AppText tone="section">Alunos por faixa</AppText>
+        <AppCard
+          style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 12 }}
+        >
+          {displayedBelts.map((item) => (
+            <View
+              key={item.belt}
+              style={[appLayout.inline, { flexBasis: "44%", flexGrow: 1 }]}
+            >
+              <BeltGraphic mini belt={item.belt} />
+              <AppText tone="small" style={appLayout.fill}>
+                {item.label}
+              </AppText>
+              <AppText tone="label">{item.count}</AppText>
+            </View>
+          ))}
+        </AppCard>
+      </View>
+      <View style={[appLayout.group, { marginTop: 8 }]}>
+        <AppText tone="section">Aulas ministradas no mês</AppText>
+        <AppCard style={{ padding: 0, gap: 0 }}>
+          {teacherTotals.map(({ teacher, total }, index) => (
+            <Pressable
+              key={teacher._id}
+              accessibilityRole="button"
+              style={[
+                appLayout.between,
+                { padding: 12, minHeight: 46 },
+                index < teacherTotals.length - 1 && appLayout.divider,
+              ]}
               onPress={() =>
                 router.push({
-                  pathname: "/aluno/[id]",
-                  params: { id: item._id },
+                  pathname: "/professor/[id]",
+                  params: { id: teacher._id },
                 })
               }
-            />
+            >
+              <AppText tone="heading" style={appLayout.fill}>
+                {teacher.name}
+              </AppText>
+              <AppText tone="mono">
+                {taught ? total + (total === 1 ? " aula" : " aulas") : "—"}
+              </AppText>
+            </Pressable>
           ))}
-        <Paging
-          page={studentsPage}
-          setPage={setStudentsPage}
-          total={students.length}
-          size={10}
-        />
-      </Card>
-      <Card title="Aulas">
-        {classes.slice(classPage * 10, classPage * 10 + 10).map((item) => (
-          <Row
-            key={item._id}
-            title={className(item)}
-            detail={item.startHour}
-            onPress={() =>
-              router.push({ pathname: "/aula/[id]", params: { id: item._id } })
-            }
-          />
-        ))}
-        <Paging
-          page={classPage}
-          setPage={setClassPage}
-          total={classes.length}
-          size={10}
-        />
-      </Card>
-      <Card title="Próximas trocas de faixa">
-        {ranking?.map((item) => (
-          <Row
-            key={item.studentId}
-            title={item.name}
-            detail={
-              BELT_LABELS[item.belt] +
-              " → " +
-              item.progress.nextBeltLabel +
-              " · " +
-              item.progress.daysRemaining +
-              " dia(s)"
-            }
-            onPress={() =>
-              router.push({
-                pathname: "/aluno/[id]",
-                params: { id: item.studentId },
-              })
-            }
-          />
-        ))}
-        {!ranking?.length && (
-          <Copy>Nenhum prazo de troca nos alunos exibidos.</Copy>
-        )}
-        <Paging
-          page={rankPage}
-          setPage={setRankPage}
-          total={active.length}
-          size={8}
-        />
-      </Card>
-      <Card title="Aulas ministradas neste mês">
-        {teachers.map((teacher) => (
-          <Row
-            key={teacher._id}
-            title={teacher.name}
-            detail={
-              (taught?.find((entry) => entry.teacherId === teacher._id)
-                ?.total ?? 0) + " aula(s)"
-            }
-            onPress={() =>
-              router.push({
-                pathname: "/professor/[id]",
-                params: { id: teacher._id },
-              })
-            }
-          />
-        ))}
-      </Card>
-      <Card title="Alunos por faixa">
-        {[...belts].map(([label, count]) => (
-          <Row key={label} title={label} detail={String(count)} />
-        ))}
-      </Card>
-    </Page>
-  );
-}
-
-function Paging({
-  page,
-  setPage,
-  total,
-  size,
-}: {
-  page: number;
-  setPage: (page: number) => void;
-  total: number;
-  size: number;
-}) {
-  if (!total) return <Copy>Nenhum registro disponível.</Copy>;
-  return (
-    <>
-      {page > 0 && (
-        <Button
-          label="Página anterior"
-          secondary
-          onPress={() => setPage(page - 1)}
-        />
-      )}
-      {(page + 1) * size < total && (
-        <Button
-          label="Próxima página"
-          secondary
-          onPress={() => setPage(page + 1)}
-        />
-      )}
-    </>
+          {!teachers.length && (
+            <AppText tone="small" style={{ padding: 12 }}>
+              Nenhum professor cadastrado.
+            </AppText>
+          )}
+        </AppCard>
+      </View>
+    </AppPage>
   );
 }
 
@@ -539,21 +712,25 @@ export function Payments() {
   useEffect(() => {
     if (pageStatus === "CanLoadMore") loadMore(40);
   }, [pageStatus, loadMore]);
-  if (!academy) return <Pending />;
-  if (!academy.indexed)
+  const header = (
+    <AppHeader
+      back
+      title="Mensalidades"
+      trailing={
+        <AppText tone="label">{monthName(today.slice(0, 7), "short")}</AppText>
+      }
+    />
+  );
+  if (!academy || pageStatus === "LoadingFirstPage") return <Pending />;
+  if (!academy.indexed || !academy.gymId)
     return (
-      <Page>
-        <Copy>
-          O índice de mensalidades ainda não está disponível neste ambiente.
-        </Copy>
-      </Page>
-    );
-  if (pageStatus === "LoadingFirstPage") return <Pending />;
-  if (!academy.gymId)
-    return (
-      <Page>
-        <Copy>Nenhuma academia disponível.</Copy>
-      </Page>
+      <AppPage header={header} footer={<AppTabs active="/conta" />}>
+        <AppText tone="small">
+          {!academy.indexed
+            ? "O índice de mensalidades ainda não está disponível neste ambiente."
+            : "Nenhuma academia disponível."}
+        </AppText>
+      </AppPage>
     );
   const amounts = list.results
     .filter((row) => unit === "all" || row.unitIds.includes(unit))
@@ -574,63 +751,111 @@ export function Payments() {
       (unit === "all" || row.unitIds.includes(unit)),
   );
   return (
-    <SearchList
-      title="Mensalidades"
+    <AppList
+      header={header}
+      footer={<AppTabs active="/conta" />}
       data={rows}
       itemKey={(item) => item.id}
       label={(item) => item.name}
-      action={
-        <Card>
-          <Copy>
-            {list.status === "Exhausted"
-              ? "Resumo financeiro"
-              : "Totais dos registros carregados"}
-          </Copy>
-          <Copy>
-            Recebido no mês {cash(amounts.received)} · Em aberto{" "}
-            {cash(amounts.open)} · Em atraso {cash(amounts.overdue)}
-          </Copy>
-          <Choose
-            label="Unidade"
-            value={unit}
-            onChange={setUnit}
-            options={[
-              { value: "all", label: "Todas as unidades" },
-              ...academy.units.map((item) => ({
-                value: item.id,
-                label: item.name,
-              })),
-            ]}
-          />
-          <Choose
-            label="Situação"
-            value={status}
-            onChange={setStatus}
-            options={[
-              { value: "all", label: "Todas as situações" },
-              ...Object.entries(labels).map(([value, label]) => ({
-                value: value as keyof typeof labels,
-                label,
-              })),
-            ]}
-          />
+      placeholder="Buscar aluno por nome…"
+      beforeSearch={
+        <>
+          <View style={[appLayout.inline, { alignItems: "stretch" }]}>
+            {[
+              {
+                label: "Recebido",
+                value: amounts.received,
+                color: appColors.green,
+              },
+              { label: "Em aberto", value: amounts.open, color: "#92400e" },
+              {
+                label: "Em atraso",
+                value: amounts.overdue,
+                color: appColors.red,
+              },
+            ].map((item) => (
+              <AppCard
+                key={item.label}
+                style={[appLayout.fill, { padding: 10, gap: 5 }]}
+              >
+                <AppText tone="label" style={{ color: item.color }}>
+                  {item.label}
+                </AppText>
+                <AppText tone="monoStrong">{cash(item.value)}</AppText>
+              </AppCard>
+            ))}
+          </View>
           {pageStatus !== "Exhausted" && (
-            <Copy>Carregando os demais pagamentos…</Copy>
+            <AppText tone="small">
+              Totais parciais. Carregando os demais pagamentos…
+            </AppText>
           )}
-        </Card>
+        </>
       }
+      listHeader={() => (
+        <View style={appLayout.inline}>
+          <View style={appLayout.fill}>
+            <AppChoose
+              label="Unidade"
+              hideLabel
+              value={unit}
+              onChange={setUnit}
+              options={[
+                { value: "all", label: "Todas as unidades" },
+                ...academy.units.map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                })),
+              ]}
+            />
+          </View>
+          <View style={appLayout.fill}>
+            <AppChoose
+              label="Situação"
+              hideLabel
+              value={status}
+              onChange={setStatus}
+              options={[
+                { value: "all", label: "Todas situações" },
+                ...Object.entries(labels).map(([value, label]) => ({
+                  value: value as keyof typeof labels,
+                  label,
+                })),
+              ]}
+            />
+          </View>
+        </View>
+      )}
       render={(item) => (
-        <Row
-          title={item.name}
-          detail={[
-            labels[item.status],
-            dateLabel(item.dueDate),
-            cash(item.amountCents ?? undefined),
-          ].join(" · ")}
+        <Pressable
+          accessibilityRole="button"
           onPress={() =>
             router.push({ pathname: "/aluno/[id]", params: { id: item.id } })
           }
-        />
+        >
+          <AppCard style={[appLayout.between, { padding: 12 }]}>
+            <View style={appLayout.fill}>
+              <AppText tone="heading">{item.name}</AppText>
+              <AppText tone="monoSmall">
+                Venc. {dateLabel(item.dueDate)} ·{" "}
+                {cash(item.amountCents ?? undefined)}
+              </AppText>
+            </View>
+            <AppBadge
+              tone={
+                item.status === "paid"
+                  ? "positive"
+                  : item.status === "overdue"
+                    ? "danger"
+                    : item.status === "pending"
+                      ? "warning"
+                      : "neutral"
+              }
+            >
+              {labels[item.status]}
+            </AppBadge>
+          </AppCard>
+        </Pressable>
       )}
     />
   );

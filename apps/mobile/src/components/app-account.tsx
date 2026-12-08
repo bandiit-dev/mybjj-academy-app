@@ -34,6 +34,7 @@ function useAccounts() {
     [
       account.name,
       account.gymName,
+      account.unitName,
       account.isDependent
         ? "Dependente"
         : {

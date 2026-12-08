@@ -1,6 +1,6 @@
 # Development
 
-Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the current native design changes.
+Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the two App Version implementation passes.
 
 ## Prerequisites and setup
 
@@ -48,7 +48,7 @@ Set `SEED_SECRET` on that deployment and run `pnpm --filter @mybjj/backend seed:
 
 ## Native build and troubleshooting
 
-For the App Version screens, push the matching Convex functions to the configured development deployment before testing the native bundle. These screens use new class summaries, a next-class query and scoped tuition and unit fields.
+For the App Version screens, push the matching Convex functions to the configured development deployment before testing the native bundle. These screens use class summaries, a next-class query, scoped tuition and unit fields, and session header and roster fields. For family verification, use a guardian with at least two profiles, including a dependent, and confirm the selected view opens with the correct role.
 
 Use a native development or Release build for Clerk's native AuthView. From the repository root, `pnpm --filter @mybjj/mobile ios --device` can select a connected iPhone. For explicit native generation, run Expo Prebuild for iOS and `pod install` within its generated `ios` directory, then open the generated Xcode workspace or use the package script. Configure Xcode signing, trust and Developer Mode for a physical device. Use the development build with Metro, or set `--configuration Release --no-bundler` for an embedded bundle. For Android, use `pnpm --filter @mybjj/mobile android --device` with the Android SDK. [Mobile quickstart](../apps/mobile/README.md)
 

@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the current native design changes.
+Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the two App Version implementation passes.
 
 Significant repository changes are grouped using [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) categories. There are no Git release tags in the analyzed checkout. Historical entries summarize selected commits under Unreleased without inferring release dates or deployed versions.
 
@@ -17,6 +17,7 @@ Significant repository changes are grouped using [Keep a Changelog](https://keep
 ### Changed
 
 - Applied the visible App Version designs for native launch, teacher home and history, class history and editing, occurrence changes, teachers, units, academy settings, the staff menu and student home and profile. Added scoped schedule and roster summaries and displayed the configured tuition price per period.
+- Completed the App Version redesign with Alunos, the student agenda, the student record, Mensalidades, family profile selection, the admin dashboard, the staff class list and the class record.
 - Matched the native email-first login to the Figma design and added branded password and email-code steps.
 - Set the Starter active-student limit to 50 (`0952295`).
 - Updated belt tracking to show next-belt timing and student rank history (`0834a06`, `8989f4c`).

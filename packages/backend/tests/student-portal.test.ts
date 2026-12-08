@@ -829,7 +829,7 @@ test("assigned teachers can mark students from the session academy present witho
       picture: "",
       belt: "White",
       degree: 0,
-      status: "Present",
+      status: "Present", confirmedByStudent: false,
     },
     {
       id: "student",
@@ -837,7 +837,7 @@ test("assigned teachers can mark students from the session academy present witho
       picture: "",
       belt: "Brown",
       degree: 2,
-      status: "Confirmed",
+      status: "Confirmed", confirmedByStudent: true,
     },
   ]);
   assert.deepEqual((await getLog()).availableStudents, [
@@ -1174,7 +1174,11 @@ test("staff can correct an attendance mark while keeping the student's confirmat
   const log = () => handler(getStaffSessionLog)(ctx, {sessionId: "monday"});
   const status = (result: any) => result.students.find((student: any) => student.id === "student")?.status;
   await correct("student", "Present");
-  assert.equal(status(await log()), "Present");
+  const updated = await log();
+  assert.equal(status(updated), "Present");
+  assert.equal(updated.students.find((student: any) => student.id === "student").confirmedByStudent, true);
+  assert.equal(updated.session.date, "2026-11-16");
+  assert.equal(updated.session.status, "Completed");
   await correct("student", "Absent");
   assert.equal(status(await log()), "Absent");
   await correct("student", "Unmarked");
@@ -1317,6 +1321,7 @@ test("class assignments and session records stay within each of two academies", 
   await handler(saveStaffSessionLog)(teacherB, { sessionId: registeredB, notes: "Aula da academia B" });
   assert.equal((await handler(getStaffSessionLog)(teacherB, { sessionId: registeredB })).notes, "Aula da academia B");
   assert.equal(await handler(getClassSessionById)(adminA, { classSessionId: registeredB }), null);
+  await assert.rejects(handler(getStaffSessionLog)(adminA, {sessionId:registeredB}), /não está disponível no histórico/);
 
   const summary = (viewer: typeof ctx, classId: string) =>
     handler(getStaffClassMonthSummary)(viewer, { classId, month: "2026-11" });

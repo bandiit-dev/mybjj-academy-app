@@ -20,6 +20,7 @@ import {
   Title,
   useTask,
 } from "@/components/ui";
+import { ChooseProfile, type ProfileChoice } from "@/screens/choose-profile";
 import { AcademyOnboarding } from "@/screens/onboarding";
 import { api } from "./data";
 
@@ -81,11 +82,38 @@ export function Profiles() {
 
 export function SessionGate({ children }: { children: ReactNode }) {
   const { isAuthenticated, isLoading } = useConvexAuth();
-  const { userId } = useAuth();
+  const { userId, sessionId } = useAuth();
   const status = useQuery(
     api.onboarding.getOnboardingStatus,
     isAuthenticated ? {} : "skip",
   );
+  const needsProfileList = status?.status === "ready" && !!status.activeGymId;
+  const choices = useQuery(
+    api.onboarding.listProfileAccess,
+    needsProfileList ? {} : "skip",
+  );
+  const selectProfile = useMutation(api.onboarding.selectAcademy);
+  const [selection, setSelection] = useState<{
+    sessionId: string;
+    choice: ProfileChoice;
+  }>();
+  const [acceptedSession, setAcceptedSession] = useState<string>();
+  const waiting = !!sessionId && selection?.sessionId === sessionId;
+  useEffect(() => {
+    if (
+      waiting &&
+      selection &&
+      status?.status === "ready" &&
+      (!needsProfileList ||
+        (status.activeGymId === selection.choice.gymId &&
+          status.activeStudentId === selection.choice.studentId &&
+          (status.isAdmin ? "admin" : status.profileType) ===
+            selection.choice.role))
+    ) {
+      setAcceptedSession(selection.sessionId);
+      setSelection(undefined);
+    }
+  }, [waiting, selection, status, needsProfileList]);
   const resolve = useAction(api.onboarding.resolvePortalAccount);
   const link = useMutation(api.onboarding.linkExistingProfile);
   const task = useTask();
@@ -167,6 +195,34 @@ export function SessionGate({ children }: { children: ReactNode }) {
         <SignOut />
       </Page>
     );
+
+  if (
+    needsProfileList &&
+    choices === undefined &&
+    acceptedSession !== sessionId
+  )
+    return <Pending />;
+  if (
+    sessionId &&
+    acceptedSession !== sessionId &&
+    choices &&
+    choices.length > 1 &&
+    choices.some((choice) => choice.isDependent)
+  ) {
+    return (
+      <ChooseProfile
+        choices={choices}
+        waiting={waiting}
+        onChoose={async (choice) => {
+          await selectProfile({
+            gymId: choice.gymId,
+            studentId: choice.studentId,
+          });
+          setSelection({ sessionId, choice });
+        }}
+      />
+    );
+  }
 
   return (
     <Profile.Provider value={status}>

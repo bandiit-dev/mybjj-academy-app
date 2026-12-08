@@ -782,13 +782,13 @@ async function staffHistorySession(
   const sessionGyms = new Set(
     session.gymIds.filter((id) => staff.gymIds.has(id)),
   );
-  return { staff, session, sessionGyms };
+  return { staff, session, sessionGyms, template };
 }
 
 export const getStaffSessionLog = query({
   args: { sessionId: v.id("classSessions") },
   handler: async (ctx, { sessionId }) => {
-    const { staff, session, sessionGyms } = await staffHistorySession(
+    const { staff, session, sessionGyms, template } = await staffHistorySession(
       ctx,
       sessionId,
     );
@@ -817,18 +817,15 @@ export const getStaffSessionLog = query({
       teacher: Doc<"teachers"> | null,
     ): teacher is Doc<"teachers"> =>
       teacher !== null && teacher.gymIds.some((id) => sessionGyms.has(id));
-    const toName = (teacher: Doc<"teachers">) => ({
-      id: teacher._id,
-      name: teacher.name,
-    });
+    const toName = ({ _id, name, belt }: Doc<"teachers">) => ({ id: _id, name, belt });
     const roster = new Map<
       Id<"students">,
       "Confirmed" | "Present" | "Absent"
     >();
-    for (const enrollment of enrollments) {
-      if (enrollment.status === "Confirmed")
-        roster.set(enrollment.studentId, "Confirmed");
-    }
+    const confirmed = new Set(enrollments.flatMap(enrollment =>
+      enrollment.status === "Confirmed" ? [enrollment.studentId] : [],
+    ));
+    for (const studentId of confirmed) roster.set(studentId, "Confirmed");
     for (const row of attendance) roster.set(row.studentId, row.status);
     const eligibleStudents = academyStudents
       .filter((student) => student.gymIds.some((id) => sessionGyms.has(id)))
@@ -842,10 +839,16 @@ export const getStaffSessionLog = query({
       .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
     const students = eligibleStudents.flatMap((student) => {
       const status = roster.get(student.id);
-      return status ? [{ ...student, status }] : [];
+      return status ? [{ ...student, status, confirmedByStudent: confirmed.has(student.id) }] : [];
     });
     const leadTeacher = log ? await ctx.db.get(log.ledByTeacherId) : null;
     return {
+      session: {
+        title: classTitle(template),
+        date: session.sessionDate,
+        startsAt: session.startsAt,
+        status: session.status,
+      },
       students,
       availableStudents: eligibleStudents
         .filter(({ id }) => roster.get(id) !== "Present")

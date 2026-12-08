@@ -646,7 +646,12 @@ test("a parent starts in their own profile and can select any of three linked ch
   await assert.rejects(handler(insertInvitedStudent)(ctx, {
     ...profile, name: "Duplicado", email: "parent@example.com", existingClerkUserId: "parent",
   }), /profile already exists/);
+  ctx.tables.unities[0].name = "Matriz";
+  ctx.tables.unities.push({_id:"unit_b", gymId:"gym_2", name:"Unidade B"});
+  const personalRow = ctx.tables.students.find(row => row._id === personal);
+  personalRow.unityIds = ["unit_b", "unity_1"];
   const options = await handler(listProfileAccess)(parent, {});
+  assert.ok(options.every((option: any) => option.unitName === "Matriz"));
   assert.deepEqual(options.map(({ studentId, isDependent }: { studentId: string; isDependent: boolean }) =>
     [studentId, isDependent]), [[personal, false], ...children.map(id => [id, true])]);
   assert.equal((await handler(getOnboardingStatus)(parent, {})).activeStudentId, personal);
@@ -656,4 +661,13 @@ test("a parent starts in their own profile and can select any of three linked ch
     assert.equal((await getCurrentPrincipal(parent)).student?._id, studentId);
     assert.equal((await handler(getOnboardingStatus)(parent, {})).activeStudentId, studentId);
   }
+
+  ctx.tables.gyms.push({_id:"gym_2", name:"Academia B"});
+  ctx.tables.students.push({
+    ...personalRow, _id:"other-child", name:"Maria", guardianEmail:"parent@example.com",
+    gymIds:["gym_2"], unityIds:["unity_1", "unit_b"],
+  });
+  const expanded = await handler(listProfileAccess)(parent, {});
+  assert.equal(expanded.find((choice: any) => choice.studentId === "other-child").unitName, "Unidade B");
+  assert.equal(expanded.find((choice: any) => choice.studentId === personal).unitName, "Matriz");
 });

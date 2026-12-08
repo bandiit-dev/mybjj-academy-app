@@ -5,7 +5,7 @@ import { Payments } from "@/screens/home";
 export default function Route() {
   return (
     <Access admin>
-      <Stack.Screen options={{ title: "Mensalidades" }} />
+      <Stack.Screen options={{ headerShown: false }} />
       <Payments />
     </Access>
   );

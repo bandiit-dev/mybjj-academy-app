@@ -1,6 +1,6 @@
 # API reference
 
-Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the current native design changes.
+Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the two App Version implementation passes.
 
 ## Clients and contracts
 
@@ -60,7 +60,7 @@ Access abbreviations below refer to the selected academy with an eligible platfo
 | `getStaffClassMonthSummary` | query · Staff with session access | `classId: Id<classes>, month: string` | Past session IDs, scoped teacher names, verified present counts and outstanding confirmations for the month. |
 | `getStaffUpcomingOccurrences` | query · Staff with occurrence edit access | `classId: Id<classes>, refreshDay: string` | Up to three upcoming editable dates from the next 28 days, with times and scoped teacher names. |
 | `getTeacherNextToday` | query · Current teacher | `refreshMinute: number` | Earliest remaining assigned class today with its unit and schedule, or null. Skips cancelled and moved-from slots. |
-| `getStaffSessionLog` | query · Assigned staff | `sessionId: Id<classSessions>` | Session, scoped roster, eligible teachers, notes and photo state. |
+| `getStaffSessionLog` | query · Assigned staff | `sessionId: Id<classSessions>` | Session title, date, start time and status, scoped roster with student check-in flag, eligible teachers with belt, notes and protected photo state. |
 | `markStaffSessionPresence` | mutation · Assigned staff | `sessionId: Id<classSessions>, studentId: Id<students>` | Adds one academy student as Present. |
 | `markStaffSessionPresences` | mutation · Assigned staff | `sessionId: Id<classSessions>, studentIds: Id<students>[]` | Adds an academy roster selection as Present. |
 | `correctStaffSessionAttendance` | mutation · Assigned staff | `sessionId: Id<classSessions>, studentId: Id<students>, status: "Present" \| "Absent" \| "Unmarked"` | Sets Present/Absent or clears the staff mark. |
@@ -137,7 +137,7 @@ Access abbreviations below refer to the selected academy with an eligible platfo
 | `resolvePortalAccount` | action · Authenticated | `{}` | Link resolution with verified identity or next onboarding status. |
 | `getOnboardingStatus` | query · Public status probe | `{}` | Unauthenticated, ready, link_required or needs_academy, with scoped profile flags and name as available. |
 | `listAcademyAccess` | query · Authenticated | `{}` | Academy ID, role and name list for memberships. |
-| `listProfileAccess` | query · Authenticated | `{}` | Academy/profile choices with names, role and dependent flag. |
+| `listProfileAccess` | query · Authenticated | `{}` | Academy/profile choices with names, role, dependent flag and the unit name when it belongs to that choice’s academy. |
 | `selectAcademy` | mutation · Authenticated with matching membership | `gymId: Id<gyms>, studentId?: Id<students>` | Persists a permitted academy/profile choice. |
 | `linkExistingProfile` | mutation · Authenticated with verified email | `{}` | Returns linked true when email and profile match. |
 | `bootstrapAcademyAdmin` | mutation · Authenticated eligible owner | `adminName: string, adminPhone: string, adminBelt: Belt, adminDegree: number, gymName: string, teamName?: string, cnpj: string, gymPhone: string, contactEmail: string, founded: string, unityName: string, unityAddress: string` | Creates academy, initial unit and admin teacher and associates billing. returns their IDs. |

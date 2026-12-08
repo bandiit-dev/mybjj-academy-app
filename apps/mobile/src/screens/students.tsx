@@ -7,13 +7,27 @@ import {
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { Linking, Pressable, View } from "react-native";
 import {
-  PhotoPicker,
-  PrivatePhoto,
-  imageUri,
-  type UploadPhoto,
-} from "@/components/photo";
+  AppAvatar,
+  AppBadge,
+  AppButton,
+  AppCard,
+  AppChoose,
+  AppDate,
+  AppField,
+  AppHeader,
+  AppList,
+  AppPage,
+  AppTabs,
+  AppText,
+  Art,
+  appLayout,
+} from "@/components/app-version";
+import { BeltGraphic } from "@/components/belt-graphic";
+import { StudentAvatar } from "@/components/student-avatar";
+import { PhotoPicker, type UploadPhoto } from "@/components/photo";
 import {
   Button,
   Card,
@@ -24,8 +38,6 @@ import {
   Notice,
   Page,
   Pending,
-  Row,
-  SearchList,
   Title,
   confirm,
   useTask,
@@ -36,6 +48,8 @@ import {
   BELT_LABELS,
   cash,
   dateLabel,
+  hour,
+  monthName,
   moneyInput,
   useToday,
   type Belt,
@@ -44,186 +58,346 @@ import {
 import { useProfile } from "@/lib/session";
 
 export function Students() {
-  const today = useToday();
-  const students = useQuery(api.students.getAllStudents, {
-    paymentStatusDay: today,
-  });
+  const students = useQuery(api.students.getAllStudents, {});
+  const [filter, setFilter] = useState<"all" | "active" | "inactive">("all");
   const router = useRouter();
   if (!students) return <Pending />;
+  const visible = students.filter(
+    (item) => filter === "all" || item.plan.isActive === (filter === "active"),
+  );
   return (
-    <SearchList
-      title="Alunos"
-      data={students}
-      label={(item) => item.name}
-      itemKey={(item) => item._id}
-      action={
-        <Button
-          label="Adicionar aluno"
-          onPress={() => router.push("/aluno/editar")}
+    <AppList
+      header={
+        <AppHeader
+          back
+          title="Alunos"
+          trailing={
+            <AppButton
+              compact
+              label="Novo aluno"
+              icon={<Art name="add" />}
+              onPress={() => router.push("/aluno/editar")}
+            />
+          }
         />
       }
+      footer={<AppTabs active="/conta" />}
+      data={visible}
+      label={(item) => item.name}
+      itemKey={(item) => item._id}
+      placeholder="Buscar aluno por nome…"
+      listHeader={(count) => (
+        <View style={appLayout.between}>
+          <AppText tone="small">
+            {count} {count === 1 ? "aluno listado" : "alunos listados"}
+          </AppText>
+          <AppChoose
+            compact
+            label="Filtrar alunos por situação"
+            icon="filterDropdown"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: "Todos os alunos" },
+              { value: "active", label: "Lista ativa" },
+              { value: "inactive", label: "Inativos" },
+            ]}
+          />
+        </View>
+      )}
       render={(item) => (
-        <Row
-          title={item.name}
-          detail={
-            BELT_LABELS[item.belt] +
-            " · " +
-            (item.plan?.isActive === false ? "Inativo" : "Ativo")
-          }
+        <Pressable
+          accessibilityRole="button"
           onPress={() =>
             router.push({ pathname: "/aluno/[id]", params: { id: item._id } })
           }
-        />
+        >
+          <AppCard
+            style={[appLayout.inline, { padding: 12, minHeight: 66, gap: 12 }]}
+          >
+            <AppAvatar name={item.name} size={40} light />
+            <View style={appLayout.fill}>
+              <AppText tone="heading">{item.name}</AppText>
+              <View style={appLayout.inline}>
+                <BeltGraphic mini belt={item.belt} />
+                <AppText tone="small" style={appLayout.fill}>
+                  {BELT_LABELS[item.belt]} · {degreeLabel(item.degree)}
+                </AppText>
+              </View>
+            </View>
+            <AppBadge tone={item.plan.isActive ? "positive" : "danger"}>
+              {item.plan.isActive ? "Ativo" : "Inativo"}
+            </AppBadge>
+            <Art name="next" />
+          </AppCard>
+        </Pressable>
       )}
     />
   );
+}
+
+function degreeLabel(degree: number) {
+  return degree + (degree === 1 ? " grau" : " graus");
 }
 
 export function StudentDetails({ id }: { id: Id<"students"> }) {
   const result = useQuery(api.students.getStudentDetailsForStaff, {
     studentId: id,
   });
-  const photo = useAction(api.studentPhotos.read);
   const attendance = useQuery(
     api.attendance.getStudentAttendanceHistory,
     result ? { studentId: id } : "skip",
   );
-  const [shown, setShown] = useState(10);
+  const units = useQuery(
+    api.unities.getAllUnities,
+    result?.role === "admin" ? {} : "skip",
+  );
+  const revoke = useMutation(api.students.revokeGuardianAccess);
+  const guardianTask = useTask();
+  const [shown, setShown] = useState(2);
   const router = useRouter();
+  const month = useToday().slice(0, 7);
+
   if (result === undefined) return <Pending />;
   if (result === null)
     return (
-      <Page>
-        <Copy>Aluno indisponível.</Copy>
-      </Page>
+      <AppPage header={<AppHeader back title="Ficha do aluno" />}>
+        <AppText>Aluno indisponível.</AppText>
+      </AppPage>
     );
   const student = result.student;
+  const active =
+    result.role === "admin"
+      ? result.student.plan?.isActive !== false
+      : undefined;
+  const unit =
+    result.role === "admin"
+      ? units?.find((item) => result.student.unityIds.includes(item._id))
+      : undefined;
+  const monthly = attendance?.classes.filter(
+    (item) => item.verified && item.date.startsWith(month),
+  ).length;
+
   return (
-    <Page>
-      <Title>{student.name}</Title>
-      <Card title="Cadastro">
-        {!!student.picture && (
-          <PrivatePhoto
-            key={id}
-            load={async () => {
-              const value = await photo({ studentId: id });
-              return value && imageUri(value.bytes, value.contentType);
-            }}
-          />
-        )}
-        <Copy>
-          Faixa {BELT_LABELS[student.belt]} · {student.degree} grau(s)
-        </Copy>
-        {result.role === "admin" && (
-          <>
-            <Copy>
-              {result.student.email || "Sem e-mail"} ·{" "}
-              {result.student.phone || "Sem telefone"}
-            </Copy>
-            <Copy>Nascimento {dateLabel(result.student.dateOfBirth)}</Copy>
-            {!!result.student.guardianEmail && (
-              <Row
-                title="Responsável"
-                detail={result.guardianName ?? result.student.guardianEmail}
-              />
+    <AppPage
+      header={
+        <AppHeader
+          back
+          title="Ficha do aluno"
+          trailing={
+            active === undefined ? undefined : (
+              <AppBadge tone={active ? "positive" : "danger"}>
+                {active ? "Ativo" : "Inativo"}
+              </AppBadge>
+            )
+          }
+        />
+      }
+    >
+      <AppCard style={[appLayout.inline, { borderRadius: 16, gap: 12 }]}>
+        <StudentAvatar
+          key={id + student.picture}
+          profile={{
+            studentId: id,
+            name: student.name,
+            picture: student.picture,
+          }}
+        />
+        <View style={[appLayout.fill, { gap: 4 }]}>
+          <AppText tone="title" style={{ fontSize: 20, lineHeight: 25 }}>
+            {student.name}
+          </AppText>
+          {result.role === "admin" && (
+            <>
+              <AppText tone="small">
+                {[
+                  result.student.dateOfBirth
+                    ? "Nasc.: " + dateLabel(result.student.dateOfBirth)
+                    : null,
+                  unit?.name || unit?.address,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </AppText>
+              {!!result.student.phone && (
+                <AppText tone="monoSmall">{result.student.phone}</AppText>
+              )}
+              {!!result.student.email && (
+                <AppText tone="small">{result.student.email}</AppText>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={5}
+                onPress={() =>
+                  router.push({ pathname: "/aluno/editar", params: { id } })
+                }
+              >
+                <AppText tone="caption">Editar aluno</AppText>
+              </Pressable>
+            </>
+          )}
+        </View>
+      </AppCard>
+      {result.role === "admin" && !!result.student.guardianEmail && (
+        <AppCard style={[appLayout.between, { marginTop: 8 }]}>
+          <View style={appLayout.fill}>
+            <AppText tone="label">Responsável vinculado</AppText>
+            {result.guardianName && (
+              <AppText tone="heading">{result.guardianName}</AppText>
             )}
-            <Button
-              label="Editar aluno"
-              secondary
-              onPress={() =>
-                router.push({ pathname: "/aluno/editar", params: { id } })
-              }
-            />
-          </>
-        )}
-      </Card>
-      <Graduation id={id} />
-      <Card title="Frequência">
-        <Copy>
-          {attendance
-            ? attendance.total + " presenças"
-            : "Buscando frequência…"}
-        </Copy>
-        {attendance?.classes.slice(0, shown).map((item) => (
-          <Row
-            key={item.sessionId}
-            title={item.title}
-            detail={[
-              dateLabel(item.date),
-              ...item.units,
-              item.verified ? "Validada pela equipe" : "Confirmada pelo aluno",
-            ].join(" · ")}
-          />
-        ))}
-        {(attendance?.total ?? 0) > shown && (
-          <Button
-            label="Carregar mais presenças"
+            <AppText tone="small">{result.student.guardianEmail}</AppText>
+            <Notice error={guardianTask.error} />
+          </View>
+          <AppButton
+            compact
             secondary
+            danger
+            label="Revogar"
+            disabled={guardianTask.busy}
+            onPress={() =>
+              confirm(
+                "Revogar acesso do responsável?",
+                "O responsável deixará de ver este aluno no app. O cadastro do aluno será mantido.",
+                () => void guardianTask.run(() => revoke({ studentId: id })),
+              )
+            }
+          />
+        </AppCard>
+      )}
+      <Graduation id={id} />
+      <View style={[appLayout.group, { marginTop: 8 }]}>
+        <View style={appLayout.between}>
+          <AppText tone="section">Frequência</AppText>
+          {monthly !== undefined && (
+            <AppText tone="label">
+              {monthly} {monthly === 1 ? "presença no mês" : "presenças no mês"}
+            </AppText>
+          )}
+        </View>
+        <AppCard style={{ padding: 0, gap: 0 }}>
+          {attendance?.classes.slice(0, shown).map((item, index) => (
+            <View
+              key={item.sessionId}
+              style={[
+                appLayout.between,
+                { padding: 12, minHeight: 62 },
+                index < Math.min(shown, attendance.classes.length) - 1 &&
+                  appLayout.divider,
+              ]}
+            >
+              <View style={appLayout.fill}>
+                <AppText tone="heading">{item.title}</AppText>
+                <AppText tone="monoSmall">
+                  {dateLabel(item.date)} · {hour.format(item.startsAt)}
+                </AppText>
+              </View>
+              <AppBadge tone={item.verified ? "positive" : "neutral"}>
+                {item.verified ? "Presente" : "Confirmada"}
+              </AppBadge>
+            </View>
+          ))}
+          {!attendance?.classes.length && (
+            <AppText tone="small" style={{ padding: 12 }}>
+              {attendance
+                ? "Nenhuma presença registrada."
+                : "Buscando frequência…"}
+            </AppText>
+          )}
+        </AppCard>
+        {(attendance?.total ?? 0) > shown && (
+          <AppButton
+            compact
+            secondary
+            label="Carregar mais presenças"
             onPress={() => setShown(shown + 10)}
           />
         )}
-      </Card>
+      </View>
       {result.role === "admin" && <StudentBilling id={id} />}
-    </Page>
+    </AppPage>
   );
 }
 
 function Graduation({ id }: { id: Id<"students"> }) {
   const today = useToday();
   const manual = useTask();
+  const [showHistory, setShowHistory] = useState(false);
   const progress = useQuery(api.graduations.getStudentProgress, {
     studentId: id,
     refreshDay: today,
   });
-  const history = useQuery(api.students.getGraduationHistory, {
-    studentId: id,
-  });
+  const history = useQuery(
+    api.students.getGraduationHistory,
+    showHistory ? { studentId: id } : "skip",
+  );
   return (
-    <Card title="Graduação">
-      {progress ? (
-        <GraduationForm
-          key={[
-            progress.belt,
-            progress.degree,
-            progress.beltStartedOn,
-            progress.degreeAwardedOn,
-          ].join(":")}
-          id={id}
-          data={progress}
-          today={today}
-        />
-      ) : null}
-      {history?.map((entry) => (
-        <Row
-          key={entry._id}
-          title={BELT_LABELS[entry.belt] + " · " + entry.degree + " grau(s)"}
-          detail={
-            BELT_LABELS[entry.previousBelt] +
-            " · " +
-            entry.previousDegree +
-            " grau(s) → " +
-            BELT_LABELS[entry.belt] +
-            " · " +
-            dateLabel(
-              entry.effectiveOn ??
-                new Date(entry.recordedAt).toISOString().slice(0, 10),
-            )
-          }
-        />
-      ))}
-      {history && !history.length && <Copy>Nenhuma graduação registrada.</Copy>}
-      <Notice error={manual.error} />
-      <Button
-        label="Consultar manual de graduação"
-        secondary
-        disabled={manual.busy}
-        onPress={() =>
-          void manual.run(() =>
-            Linking.openURL("https://cbjj.com.br/graduation-system"),
-          )
-        }
-      />
-    </Card>
+    <View style={[appLayout.group, { marginTop: 8 }]}>
+      <AppText tone="section">Graduação</AppText>
+      <AppCard>
+        {progress ? (
+          <GraduationForm
+            key={[
+              progress.belt,
+              progress.degree,
+              progress.beltStartedOn,
+              progress.degreeAwardedOn,
+            ].join(":")}
+            id={id}
+            data={progress}
+            today={today}
+          />
+        ) : (
+          <AppText tone="small">Buscando graduação…</AppText>
+        )}
+        <View style={appLayout.between}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showHistory }}
+            onPress={() => setShowHistory(!showHistory)}
+          >
+            <AppText tone="caption">
+              {showHistory ? "Fechar histórico" : "Histórico de graduação"}
+            </AppText>
+          </Pressable>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() =>
+              void manual.run(() =>
+                Linking.openURL("https://cbjj.com.br/graduation-system"),
+              )
+            }
+          >
+            <AppText tone="caption">Manual da IBJJF</AppText>
+          </Pressable>
+        </View>
+        {history?.map((entry) => (
+          <View
+            key={entry._id}
+            style={[appLayout.between, { flexWrap: "wrap" }]}
+          >
+            <AppText tone="small">
+              {BELT_LABELS[entry.previousBelt]} ·{" "}
+              {degreeLabel(entry.previousDegree)} → {BELT_LABELS[entry.belt]} ·{" "}
+              {degreeLabel(entry.degree)}
+            </AppText>
+            <AppText tone="monoSmall">
+              {dateLabel(
+                entry.effectiveOn ??
+                  new Date(entry.recordedAt).toISOString().slice(0, 10),
+              )}
+            </AppText>
+          </View>
+        ))}
+        {showHistory && !history?.length && (
+          <AppText tone="small">
+            {history === undefined
+              ? "Buscando histórico…"
+              : "Nenhuma graduação registrada."}
+          </AppText>
+        )}
+        <Notice error={manual.error} />
+      </AppCard>
+    </View>
   );
 }
 
@@ -257,44 +431,76 @@ function GraduationForm({
   const reference = data.progress;
   return (
     <>
-      <Copy>
-        Faixa atual desde {dateLabel(data.beltStartedOn)} · Último grau{" "}
-        {dateLabel(data.degreeAwardedOn)}
-      </Copy>
-      {"nextBeltLabel" in reference && (
-        <Copy>Próxima faixa · {reference.nextBeltLabel}</Copy>
-      )}
-      {"daysRemaining" in reference && (
-        <Copy>
-          {reference.daysRemaining === 0
-            ? "Tempo mínimo atingido"
-            : "Faltam " + reference.daysRemaining + " dias"}
-        </Copy>
-      )}
-      {data.canManageDates && (
-        <Button
-          label={editing ? "Fechar edição de datas" : "Informar datas"}
-          secondary
-          onPress={() => setEditing(!editing)}
-        />
-      )}
+      <View style={appLayout.inline}>
+        <BeltGraphic mini belt={data.belt} />
+        <View style={appLayout.fill}>
+          <AppText tone="heading">
+            {BELT_LABELS[data.belt]} · {degreeLabel(data.degree)}
+          </AppText>
+          {"nextBeltLabel" in reference && (
+            <AppText tone="small">
+              Próxima faixa: {reference.nextBeltLabel}
+              {"daysRemaining" in reference
+                ? reference.daysRemaining
+                  ? " · Faltam " + reference.daysRemaining + " dias"
+                  : " · Tempo mínimo atingido"
+                : ""}
+            </AppText>
+          )}
+        </View>
+      </View>
+      <View style={appLayout.divider} />
+      <View style={[appLayout.between, { alignItems: "flex-end" }]}>
+        <View style={appLayout.fill}>
+          <AppText tone="label">Início na faixa</AppText>
+          {data.canManageDates ? (
+            <AppButton
+              secondary
+              label={
+                editing
+                  ? "Fechar datas"
+                  : data.beltStartedOn
+                    ? dateLabel(data.beltStartedOn)
+                    : "Informar data"
+              }
+              onPress={() => {
+                setEditing(!editing);
+                setAward(false);
+              }}
+            />
+          ) : (
+            <AppText tone="monoSmall">{dateLabel(data.beltStartedOn)}</AppText>
+          )}
+        </View>
+        {data.canAwardDegree && (
+          <AppButton
+            style={appLayout.fill}
+            label={award ? "Fechar registro" : "Registrar grau"}
+            icon={<Ionicons name="ribbon-outline" size={16} color="white" />}
+            onPress={() => {
+              setAward(!award);
+              setEditing(false);
+            }}
+          />
+        )}
+      </View>
       {editing && (
         <>
-          <DateField
+          <AppDate
             label="Entrada na faixa"
             value={started}
             maximum={today}
             onChange={setStarted}
           />
           {data.degree > 0 && (
-            <DateField
+            <AppDate
               label="Último grau"
               value={degreeDate}
               maximum={today}
               onChange={setDegreeDate}
             />
           )}
-          <Button
+          <AppButton
             label="Salvar datas"
             disabled={task.busy}
             onPress={() =>
@@ -310,28 +516,21 @@ function GraduationForm({
           />
         </>
       )}
-      {data.canAwardDegree && (
-        <Button
-          label={award ? "Fechar registro de grau" : "Registrar grau"}
-          secondary
-          onPress={() => setAward(!award)}
-        />
-      )}
       {award && (
         <>
-          <DateField
+          <AppDate
             label="Data da graduação"
             value={date}
             onChange={setDate}
             maximum={today}
           />
-          <Field
+          <AppField
             label="Observações"
             multiline
             value={notes}
             onChangeText={setNotes}
           />
-          <Button
+          <AppButton
             label="Conceder grau"
             disabled={task.busy}
             onPress={() =>
@@ -349,6 +548,20 @@ function GraduationForm({
 }
 
 type Billing = FunctionReturnType<typeof api.studentPlans.getStudentBilling>;
+type Period = Billing["periods"][number];
+type PaymentAction = "record" | "correct" | "reverse";
+
+const periodKey = (period: Period) =>
+  period.planType + ":" + period.periodStart;
+function periodTitle(period: Period) {
+  const label = {
+    Mensal: "Mensalidade",
+    Semestral: "Semestralidade",
+    Anual: "Anuidade",
+  }[period.planType];
+  return label + " " + monthName(period.periodStart.slice(0, 7));
+}
+
 function StudentBilling({ id }: { id: Id<"students"> }) {
   const today = useToday();
   const data = useQuery(api.studentPlans.getStudentBilling, {
@@ -357,87 +570,230 @@ function StudentBilling({ id }: { id: Id<"students"> }) {
   });
   const setActive = useMutation(api.studentPlans.setPlanActive);
   const task = useTask();
-  const [shown, setShown] = useState(6);
-  const [selected, setSelected] = useState("");
+  const [shown, setShown] = useState(2);
+  const [selection, setSelection] = useState<{
+    key: string;
+    action: PaymentAction;
+  }>();
   const [audit, setAudit] = useState(false);
+  const [planExpanded, setPlanExpanded] = useState(false);
+  const events = usePaginatedQuery(
+    api.studentPlans.listPaymentEvents,
+    { studentId: id },
+    { initialNumItems: 8 },
+  );
   if (!data) return <Pending />;
   const plan = data.student.plan;
+  const unpaid = data.periods.filter(
+    (period) => !period.paid && period.periodStart <= today,
+  );
+  const visible = data.periods.slice(0, shown);
+  const selectedPeriod = data.periods.find(
+    (period) => periodKey(period) === selection?.key,
+  );
   return (
-    <>
-      <Card title={"Plano " + plan.type}>
-        <Copy>
-          Início em {dateLabel(plan.startDate)} ·{" "}
-          {plan.isActive ? "Ativo" : "Inativo"}
-        </Copy>
-        <Button
-          label={plan.isActive ? "Desativar aluno" : "Ativar aluno"}
-          secondary
-          disabled={task.busy}
-          onPress={() =>
-            confirm(
-              plan.isActive ? "Desativar aluno?" : "Ativar aluno?",
-              "Esta alteração afeta o acesso deste aluno.",
-              () =>
-                void task.run(() =>
-                  setActive({ studentId: id, isActive: !plan.isActive }),
-                ),
-            )
-          }
+    <View style={[appLayout.group, { marginTop: 8 }]}>
+      <View style={appLayout.between}>
+        <AppText tone="section">Pagamentos</AppText>
+        <Choose
+          label="Escolher período para registrar pagamento"
+          hideLabel
+          options={unpaid.map((period) => ({
+            value: periodKey(period),
+            label: periodTitle(period),
+          }))}
+          onChange={(key) => setSelection({ key, action: "record" })}
+          renderTrigger={(_, open) => (
+            <AppButton
+              compact
+              label="Registrar"
+              icon={<Art name="add" />}
+              disabled={!unpaid.length}
+              onPress={() => {
+                if (unpaid.length === 1)
+                  setSelection({ key: periodKey(unpaid[0]), action: "record" });
+                else open();
+              }}
+            />
+          )}
         />
-        <Notice error={task.error} />
-      </Card>
-      <Card title="Histórico de pagamentos">
-        {data.periods.slice(0, shown).map((period) => {
-          const key = period.periodStart + ":" + period.planType;
-          return (
-            <Card key={key}>
-              <Row
-                title={
-                  dateLabel(period.periodStart) +
-                  " · " +
-                  (period.paid ? "Pago" : "Em aberto")
-                }
-                detail={cash(period.amountCents)}
-                onPress={() => setSelected(selected === key ? "" : key)}
+      </View>
+      {selection &&
+        selectedPeriod &&
+        !visible.some((period) => periodKey(period) === selection.key) && (
+          <AppCard>
+            <AppText tone="heading">{periodTitle(selectedPeriod)}</AppText>
+            <PaymentForm
+              key={selection.key + selection.action + selectedPeriod.updatedAt}
+              studentId={id}
+              period={selectedPeriod}
+              action={selection.action}
+              today={today}
+              close={() => setSelection(undefined)}
+            />
+          </AppCard>
+        )}
+      {visible.map((period) => {
+        const key = periodKey(period);
+        const late = !period.paid && !!period.dueDate && period.dueDate < today;
+        const actor = events.results.find(
+          (event) =>
+            event.periodStart === period.periodStart &&
+            event.planType === period.planType,
+        )?.actorName;
+        return (
+          <AppCard key={key} style={{ padding: 12, gap: 8 }}>
+            <View style={appLayout.between}>
+              <View style={appLayout.fill}>
+                <AppText tone="heading">{periodTitle(period)}</AppText>
+                <AppText tone="monoSmall">
+                  Venc. {dateLabel(period.dueDate ?? period.periodStart)} ·{" "}
+                  {cash(period.amountCents)}
+                </AppText>
+              </View>
+              <AppBadge
+                tone={period.paid ? "positive" : late ? "danger" : "warning"}
+              >
+                {period.paid ? "Pago" : late ? "Em atraso" : "Em aberto"}
+              </AppBadge>
+            </View>
+            <View style={[appLayout.between, { flexWrap: "wrap" }]}>
+              <View style={appLayout.inline}>
+                {period.paid ? (
+                  <>
+                    <AppButton
+                      compact
+                      secondary
+                      label="Corrigir"
+                      onPress={() => setSelection({ key, action: "correct" })}
+                    />
+                    <AppButton
+                      compact
+                      secondary
+                      danger
+                      label="Estornar"
+                      onPress={() => setSelection({ key, action: "reverse" })}
+                    />
+                  </>
+                ) : (
+                  period.periodStart <= today && (
+                    <AppButton
+                      compact
+                      secondary
+                      label="Registrar"
+                      onPress={() => setSelection({ key, action: "record" })}
+                    />
+                  )
+                )}
+              </View>
+              {actor && <AppText tone="small">Auditoria: {actor}</AppText>}
+            </View>
+            {selection?.key === key && (
+              <PaymentForm
+                key={key + selection.action + period.updatedAt}
+                studentId={id}
+                period={period}
+                action={selection.action}
+                today={today}
+                close={() => setSelection(undefined)}
               />
-              {key === selected && (
-                <PaymentForm
-                  key={period.updatedAt}
-                  studentId={id}
-                  period={period}
-                  today={today}
-                  close={() => setSelected("")}
-                />
-              )}
-            </Card>
-          );
-        })}
+            )}
+          </AppCard>
+        );
+      })}
+      {!visible.length && (
+        <AppText tone="small">Nenhum período disponível.</AppText>
+      )}
+      <View style={[appLayout.inline, { flexWrap: "wrap" }]}>
         {data.periods.length > shown && (
-          <Button
-            label="Mais períodos"
+          <AppButton
+            compact
             secondary
+            label="Mais períodos"
             onPress={() => setShown(shown + 6)}
           />
         )}
-        <Button
-          label={audit ? "Fechar auditoria" : "Ver auditoria"}
+        <AppButton
+          compact
           secondary
+          label={audit ? "Fechar auditoria" : "Ver auditoria"}
           onPress={() => setAudit(!audit)}
         />
-        {audit && <PaymentAudit id={id} />}
-      </Card>
-    </>
+        <AppButton
+          compact
+          secondary
+          label={planExpanded ? "Fechar plano" : "Plano do aluno"}
+          onPress={() => setPlanExpanded(!planExpanded)}
+        />
+      </View>
+      {audit && (
+        <AppCard>
+          {events.results.map((event) => (
+            <View key={event._id} style={appLayout.group}>
+              <AppText tone="label">{event.reason}</AppText>
+              <AppText tone="small">
+                {[
+                  event.actorName,
+                  new Date(event.recordedAt).toLocaleDateString("pt-BR"),
+                  cash(event.after.amountCents),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </AppText>
+            </View>
+          ))}
+          {events.status === "CanLoadMore" && (
+            <AppButton
+              compact
+              secondary
+              label="Mais alterações"
+              onPress={() => events.loadMore(8)}
+            />
+          )}
+          {events.status === "Exhausted" && !events.results.length && (
+            <AppText tone="small">Nenhuma alteração registrada.</AppText>
+          )}
+        </AppCard>
+      )}
+      {planExpanded && (
+        <AppCard>
+          <AppText tone="heading">Plano {plan.type}</AppText>
+          <AppText tone="small">
+            Início em {dateLabel(plan.startDate)} ·{" "}
+            {plan.isActive ? "Ativo" : "Inativo"}
+          </AppText>
+          <AppButton
+            secondary
+            label={plan.isActive ? "Desativar aluno" : "Ativar aluno"}
+            disabled={task.busy}
+            onPress={() =>
+              confirm(
+                plan.isActive ? "Desativar aluno?" : "Ativar aluno?",
+                "Esta alteração afeta o acesso deste aluno.",
+                () =>
+                  void task.run(() =>
+                    setActive({ studentId: id, isActive: !plan.isActive }),
+                  ),
+              )
+            }
+          />
+          <Notice error={task.error} />
+        </AppCard>
+      )}
+    </View>
   );
 }
 
 function PaymentForm({
   studentId,
   period,
+  action,
   today,
   close,
 }: {
   studentId: Id<"students">;
-  period: Billing["periods"][number];
+  period: Period;
+  action: PaymentAction;
   today: string;
   close: () => void;
 }) {
@@ -449,7 +805,8 @@ function PaymentForm({
   const [notes, setNotes] = useState(period.notes);
   const [reason, setReason] = useState("");
   const task = useTask();
-  function save(paid: boolean) {
+  function save() {
+    const paid = action !== "reverse";
     void task.run(async () => {
       await update({
         studentId,
@@ -468,86 +825,70 @@ function PaymentForm({
   }
   return (
     <>
-      <DateField
-        label="Data do pagamento"
-        value={date}
-        maximum={today}
-        onChange={setDate}
-      />
-      <Field
-        label="Valor recebido (R$)"
-        value={amount}
-        keyboardType="decimal-pad"
-        onChangeText={setAmount}
-      />
-      <Field
-        label="Observações"
-        value={notes}
-        onChangeText={setNotes}
-        multiline
-      />
-      {period.paid && (
-        <Field
-          label="Motivo da alteração"
+      <View style={appLayout.divider} />
+      {action !== "reverse" && (
+        <>
+          <AppDate
+            label="Data do pagamento"
+            value={date}
+            maximum={today}
+            onChange={setDate}
+          />
+          <AppField
+            label="Valor recebido (R$)"
+            value={amount}
+            keyboardType="decimal-pad"
+            onChangeText={setAmount}
+          />
+          <AppField
+            label="Observações"
+            value={notes}
+            onChangeText={setNotes}
+            multiline
+          />
+        </>
+      )}
+      {action !== "record" && (
+        <AppField
+          label={
+            action === "reverse" ? "Motivo do estorno" : "Motivo da correção"
+          }
           value={reason}
           onChangeText={setReason}
         />
       )}
       <Notice error={task.error} />
-      <Button
-        label={period.paid ? "Corrigir pagamento" : "Registrar pagamento"}
-        disabled={task.busy || (period.paid && !reason.trim())}
-        onPress={() => save(true)}
-      />
-      {period.paid && (
-        <Button
-          label="Estornar registro"
+      <View style={appLayout.inline}>
+        <AppButton
+          compact
           secondary
-          disabled={task.busy || !reason.trim()}
+          label="Cancelar"
+          onPress={close}
+          disabled={task.busy}
+        />
+        <AppButton
+          compact
+          secondary={action === "reverse"}
+          danger={action === "reverse"}
+          label={
+            action === "record"
+              ? "Registrar pagamento"
+              : action === "correct"
+                ? "Salvar correção"
+                : "Confirmar estorno"
+          }
+          disabled={task.busy || (action !== "record" && !reason.trim())}
           onPress={() =>
-            confirm(
-              "Estornar registro?",
-              "O período voltará a ficar em aberto.",
-              () => save(false),
-            )
+            action === "reverse"
+              ? confirm(
+                  "Estornar registro?",
+                  "O período voltará a ficar em aberto.",
+                  save,
+                )
+              : save()
           }
         />
-      )}
-    </>
-  );
-}
-
-function PaymentAudit({ id }: { id: Id<"students"> }) {
-  const result = usePaginatedQuery(
-    api.studentPlans.listPaymentEvents,
-    { studentId: id },
-    { initialNumItems: 8 },
-  );
-  return (
-    <>
-      {result.results.map((item) => (
-        <Row
-          key={item._id}
-          title={item.reason}
-          detail={[
-            item.actorName,
-            new Date(item.recordedAt).toLocaleDateString("pt-BR"),
-            cash(item.after.amountCents),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        />
-      ))}
-      {result.status === "CanLoadMore" && (
-        <Button
-          label="Mais alterações"
-          secondary
-          onPress={() => result.loadMore(8)}
-        />
-      )}
-      {result.status === "Exhausted" && !result.results.length && (
-        <Copy>Nenhuma alteração registrada.</Copy>
-      )}
+      </View>
     </>
   );
 }

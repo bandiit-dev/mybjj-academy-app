@@ -33,9 +33,12 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="index"
-        options={{ title: "Início", headerShown: profile.isAdmin }}
+        options={{ title: "Início", headerShown: false }}
       />
-      <Tabs.Screen name="aulas" options={{ title: "Aulas" }} />
+      <Tabs.Screen
+        name="aulas"
+        options={{ title: "Aulas", headerShown: false }}
+      />
       <Tabs.Screen
         name="conta"
         options={{ title: student ? "Perfil" : "Mais", headerShown: false }}

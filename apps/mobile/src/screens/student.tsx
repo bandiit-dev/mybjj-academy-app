@@ -1,13 +1,16 @@
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { BeltGraphic } from "@/components/belt-graphic";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { Image, Modal, Pressable, View } from "react-native";
+import { useState } from "react";
+import { Pressable, View } from "react-native";
 import {
-  AppAvatar,
   AppBadge,
   AppButton,
   AppCard,
+  AppChoose,
+  AppDate,
+  Symbol,
   AppHeader,
   AppPage,
   AppText,
@@ -20,19 +23,8 @@ import {
   AccountSelector,
   AccountSignOut,
 } from "@/components/app-account";
-import {
-  Button,
-  Card,
-  Copy,
-  DateField,
-  Notice,
-  Page,
-  Pending,
-  Title,
-  confirm,
-  useTask,
-} from "@/components/ui";
-import { imageUri } from "@/components/photo";
+import { Notice, Pending, confirm, useTask } from "@/components/ui";
+import { StudentAvatar } from "@/components/student-avatar";
 import {
   api,
   BELT_LABELS,
@@ -52,184 +44,6 @@ const paymentStatus = {
   inactive: "Inativo",
   upcoming: "A iniciar",
 };
-
-function ClassEntry({
-  entry,
-  date,
-  today,
-}: {
-  entry: Entry;
-  date: string;
-  today: string;
-}) {
-  const stamp =
-    hour.format(entry.startsAt) +
-    (entry.endsAt ? " – " + hour.format(entry.endsAt) : "");
-  const attend = useMutation(api.studentPortal.confirmClass);
-  const cancel = useMutation(api.enrollments.cancelEnrollment);
-  const task = useTask();
-  const locked =
-    date > today ||
-    entry.scheduleStatus === "Cancelled" ||
-    entry.attendance !== null;
-  return (
-    <Card title={entry.title}>
-      <Copy>{[stamp, ...entry.units, ...entry.teachers].join(" · ")}</Copy>
-      {entry.scheduleStatus === "Cancelled" ? (
-        <Copy>Aula cancelada</Copy>
-      ) : entry.attendance ? (
-        <Copy>
-          {entry.attendance === "Present"
-            ? "Presença registrada pela equipe"
-            : "Falta registrada pela equipe"}
-        </Copy>
-      ) : null}
-      {!locked &&
-        (entry.confirmed && entry.sessionId ? (
-          <Button
-            label="Remover presença"
-            secondary
-            disabled={task.busy}
-            onPress={() =>
-              confirm(
-                "Remover presença?",
-                entry.title,
-                () =>
-                  void task.run(() =>
-                    cancel({
-                      classSessionId: entry.sessionId!,
-                      studentId: entry.studentId,
-                    }),
-                  ),
-              )
-            }
-          />
-        ) : (
-          <Button
-            label="Confirmar presença"
-            disabled={task.busy}
-            onPress={() =>
-              void task.run(() =>
-                attend(
-                  entry.sessionId
-                    ? { sessionId: entry.sessionId, studentId: entry.studentId }
-                    : {
-                        classId: entry.classId,
-                        date,
-                        studentId: entry.studentId,
-                      },
-                ),
-              )
-            }
-          />
-        ))}
-      <Notice error={task.error} />
-    </Card>
-  );
-}
-
-function ScheduleEntries({
-  entries,
-  date,
-  today,
-}: {
-  entries: Entry[];
-  date: string;
-  today: string;
-}) {
-  return entries.length ? (
-    entries.map((entry) => (
-      <ClassEntry
-        key={entry.sessionId ?? entry.classId}
-        entry={entry}
-        date={date}
-        today={today}
-      />
-    ))
-  ) : (
-    <Copy>Nenhuma aula nesta data.</Copy>
-  );
-}
-
-const belts: Record<Overview["profile"]["belt"], string> = {
-  White: "#fafafa",
-  GrayWhite: "#9ca3af",
-  Gray: "#9ca3af",
-  GrayBlack: "#9ca3af",
-  YellowWhite: "#facc15",
-  Yellow: "#facc15",
-  YellowBlack: "#facc15",
-  OrangeWhite: "#fb923c",
-  Orange: "#fb923c",
-  OrangeBlack: "#fb923c",
-  GreenWhite: "#22c55e",
-  Green: "#22c55e",
-  GreenBlack: "#22c55e",
-  Blue: "#2563eb",
-  Purple: "#7c3aed",
-  Brown: "#784a2d",
-  Black: "#18181b",
-  Coral: "#b91c1c",
-  Red: "#dc2626",
-};
-
-function BeltGraphic({
-  belt,
-  degree,
-}: Pick<Overview["profile"], "belt" | "degree">) {
-  const stripeColor = belt.endsWith("White")
-    ? "#fafafa"
-    : belt.endsWith("Black")
-      ? "#18181b"
-      : undefined;
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{
-        height: 32,
-        flexDirection: "row",
-        borderRadius: 4,
-        borderWidth: 1,
-        borderColor: appColors.border,
-        overflow: "hidden",
-      }}
-    >
-      <View
-        style={{
-          flex: 3,
-          backgroundColor: belts[belt],
-          justifyContent: "center",
-        }}
-      >
-        {stripeColor && (
-          <View style={{ height: 8, backgroundColor: stripeColor }} />
-        )}
-      </View>
-      <View
-        style={{
-          flex: 1,
-          flexDirection: "row",
-          gap: 3,
-          paddingHorizontal: 6,
-          borderLeftWidth: 1,
-          borderColor: appColors.border,
-          backgroundColor: belt === "Black" ? "#b91c1c" : "#18181b",
-        }}
-      >
-        {Array.from({ length: degree }, (_, index) => (
-          <View
-            key={index}
-            style={{
-              width: Math.min(5, 32 / degree),
-              backgroundColor: "#f4f4f5",
-            }}
-          />
-        ))}
-      </View>
-    </View>
-  );
-}
 
 function BeltLabel({
   belt,
@@ -257,14 +71,61 @@ function StudentHeader({ profile }: Pick<Overview, "profile">) {
   );
 }
 
+const agendaStates = [
+  { value: "all", label: "Estados de aula" },
+  { value: "available", label: "Disponível para confirmar" },
+  { value: "confirmed", label: "Presença confirmada" },
+  { value: "present", label: "Presente pela equipe" },
+  { value: "absent", label: "Falta pela equipe" },
+  { value: "cancelled", label: "Aula cancelada" },
+  { value: "waiting", label: "Confirmação futura" },
+] as const;
+
+function classState(entry: Entry, date: string, today: string) {
+  if (entry.scheduleStatus === "Cancelled") return "cancelled";
+  if (entry.attendance === "Absent") return "absent";
+  if (entry.attendance === "Present") return "present";
+  if (entry.confirmed) return "confirmed";
+  return date > today ? "waiting" : "available";
+}
+
+const stateBadge = {
+  cancelled: {
+    label: "Aula cancelada",
+    tone: "warning",
+    icon: "cancelled",
+    color: "#78350f",
+  },
+  absent: {
+    label: "Falta registrada pela equipe",
+    tone: "danger",
+    icon: "close",
+    color: "#93000a",
+  },
+  present: {
+    label: "Presença registrada pela equipe",
+    tone: "positive",
+    icon: "check",
+    color: appColors.green,
+  },
+  confirmed: {
+    label: "Presença confirmada",
+    tone: "neutral",
+    icon: "check",
+    color: appColors.ink,
+  },
+} as const;
+
 function DesignedClass({
   entry,
   date,
   today,
+  agenda,
 }: {
   entry: Entry;
   date: string;
   today: string;
+  agenda?: boolean;
 }) {
   const attend = useMutation(api.studentPortal.confirmClass);
   const cancel = useMutation(api.enrollments.cancelEnrollment);
@@ -283,12 +144,22 @@ function DesignedClass({
   const stamp =
     hour.format(entry.startsAt) +
     (entry.endsAt ? " – " + hour.format(entry.endsAt) : "");
+  const state = classState(entry, date, today);
+  const badge =
+    state === "waiting" || state === "available" ? null : stateBadge[state];
   return (
-    <AppCard>
+    <AppCard
+      style={agenda && state === "cancelled" ? { opacity: 0.78 } : undefined}
+    >
       <View style={{ gap: 4 }}>
         <View style={appLayout.inline}>
           {modality && (
-            <AppBadge tone={modality === "GI" ? "dark" : "neutral"}>
+            <AppBadge
+              square={agenda}
+              tone={
+                modality === "GI" && state !== "cancelled" ? "dark" : "neutral"
+              }
+            >
               {modality}
             </AppBadge>
           )}
@@ -304,29 +175,36 @@ function DesignedClass({
           <AppText tone="small">Aula reagendada</AppText>
         )}
       </View>
-      {entry.scheduleStatus === "Cancelled" ? (
-        <AppBadge tone="danger">Aula cancelada</AppBadge>
-      ) : entry.attendance === "Absent" ? (
-        <AppBadge tone="danger">Falta registrada pela equipe</AppBadge>
-      ) : entry.confirmed || entry.attendance === "Present" ? (
+      {badge ? (
         <View
           style={[
             appLayout.between,
             { borderTopWidth: 1, borderColor: appColors.border, paddingTop: 8 },
           ]}
         >
-          <View style={[appLayout.inline, appLayout.fill]}>
-            <Art name="attendanceConfirmed" />
-            <AppText
-              tone="label"
-              style={{ color: appColors.green, flexShrink: 1 }}
+          {!agenda && (state === "present" || state === "confirmed") ? (
+            <View style={[appLayout.inline, appLayout.fill]}>
+              <Art name="attendanceConfirmed" />
+              <AppText
+                tone="label"
+                style={{ color: appColors.green, flexShrink: 1 }}
+              >
+                {badge.label}
+              </AppText>
+            </View>
+          ) : (
+            <AppBadge
+              tone={!agenda && state === "cancelled" ? "danger" : badge.tone}
+              leadingIcon={
+                agenda ? (
+                  <Symbol name={badge.icon} color={badge.color} size={16} />
+                ) : undefined
+              }
             >
-              {entry.attendance
-                ? "Presença registrada pela equipe"
-                : "Presença confirmada"}
-            </AppText>
-          </View>
-          {eligibility && entry.sessionId && (
+              {badge.label}
+            </AppBadge>
+          )}
+          {state === "confirmed" && eligibility && entry.sessionId && (
             <AppButton
               compact
               secondary
@@ -371,6 +249,18 @@ function DesignedClass({
             )
           }
         />
+      ) : agenda ? (
+        <View
+          style={[
+            appLayout.inline,
+            { borderTopWidth: 1, borderColor: appColors.border, paddingTop: 8 },
+          ]}
+        >
+          <Symbol name="time" size={16} />
+          <AppText tone="small" style={appLayout.fill}>
+            A confirmação abre no dia da aula.
+          </AppText>
+        </View>
       ) : null}
       <Notice error={task.error} />
     </AppCard>
@@ -541,30 +431,80 @@ export function StudentHome() {
 export function StudentSchedule({ initialDate }: { initialDate?: string }) {
   const today = useToday();
   const [chosen, setChosen] = useState<string>();
+  const [filter, setFilter] =
+    useState<(typeof agendaStates)[number]["value"]>("all");
   const date = chosen ?? initialDate ?? today;
+  const overview = useQuery(api.studentPortal.getOverview, {
+    refreshDay: today,
+  });
   const entries = useQuery(api.studentPortal.getSchedule, { date });
+  const filtered = entries?.filter(
+    (entry) => filter === "all" || classState(entry, date, today) === filter,
+  );
   return (
-    <Page>
-      <Title>Agenda</Title>
-      <Card>
-        <DateField label="Dia da aula" value={date} onChange={setChosen} />
-        <Button
-          label="Dia anterior"
-          secondary
-          onPress={() => setChosen(offset(date, -1))}
+    <AppPage
+      header={
+        overview ? (
+          <StudentHeader profile={overview.profile} />
+        ) : (
+          <AppHeader brand />
+        )
+      }
+    >
+      <View style={[appLayout.between, { flexWrap: "wrap" }]}>
+        <AppText tone="title">Agenda de aulas</AppText>
+        <AppChoose
+          compact
+          label="Filtrar por estado da aula"
+          value={filter}
+          onChange={setFilter}
+          options={agendaStates}
+          icon="filterDropdown"
         />
-        <Button
-          label="Próximo dia"
-          secondary
-          onPress={() => setChosen(offset(date, 1))}
+      </View>
+      <AppCard style={{ padding: 12, gap: 8 }}>
+        <AppDate
+          label="Dia da aula"
+          hideLabel
+          quiet
+          value={date}
+          onChange={setChosen}
         />
-      </Card>
-      {entries ? (
-        <ScheduleEntries entries={entries} date={date} today={today} />
-      ) : (
-        <Copy>Buscando aulas…</Copy>
+        <View style={appLayout.inline}>
+          <AppButton
+            style={appLayout.fill}
+            label="Dia anterior"
+            secondary
+            icon={<Art name="previousMonth" />}
+            onPress={() => setChosen(offset(date, -1))}
+          />
+          <AppButton
+            style={appLayout.fill}
+            label="Próximo dia"
+            secondary
+            onPress={() => setChosen(offset(date, 1))}
+          />
+        </View>
+      </AppCard>
+      {filtered?.map((entry) => (
+        <DesignedClass
+          key={entry.sessionId ?? entry.classId}
+          entry={entry}
+          date={date}
+          today={today}
+          agenda
+        />
+      ))}
+      {!filtered?.length && (
+        <AppText tone="small">
+          {!entries
+            ? "Buscando aulas…"
+            : filter === "all"
+              ? "Nenhuma aula nesta data."
+              : "Nenhuma aula corresponde ao estado selecionado."}
+        </AppText>
       )}
-    </Page>
+    </AppPage>
   );
 }
 
@@ -688,78 +628,5 @@ export function StudentProfile() {
         </AppCard>
       </View>
     </AppPage>
-  );
-}
-
-function StudentAvatar({ profile }: Pick<Overview, "profile">) {
-  const read = useAction(api.studentPhotos.read);
-  const [uri, setUri] = useState<string>();
-  const [open, setOpen] = useState(false);
-  const task = useTask();
-  useEffect(() => {
-    if (!profile.picture) return;
-    let active = true;
-    void read({ studentId: profile.studentId })
-      .then((result) => {
-        if (active && result)
-          setUri(imageUri(result.bytes, result.contentType));
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [profile.picture, profile.studentId, read]);
-  return (
-    <View>
-      <AppAvatar
-        size={64}
-        name={profile.name}
-        uri={uri}
-        onPress={
-          profile.picture
-            ? () =>
-                void task.run(async () => {
-                  const result = uri
-                    ? null
-                    : await read({ studentId: profile.studentId });
-                  if (!uri && !result) throw new Error("Foto indisponível.");
-                  if (result)
-                    setUri(imageUri(result.bytes, result.contentType));
-                  setOpen(true);
-                })
-            : undefined
-        }
-      />
-      <Notice error={task.error} />
-      <Modal
-        visible={open}
-        animationType="fade"
-        onRequestClose={() => setOpen(false)}
-      >
-        <AppPage
-          header={
-            <AppHeader
-              title="Foto do aluno"
-              trailing={
-                <AppButton
-                  compact
-                  secondary
-                  label="Fechar"
-                  onPress={() => setOpen(false)}
-                />
-              }
-            />
-          }
-        >
-          {uri && (
-            <Image
-              source={{ uri }}
-              resizeMode="contain"
-              style={{ width: "100%", aspectRatio: 1 }}
-            />
-          )}
-        </AppPage>
-      </Modal>
-    </View>
   );
 }

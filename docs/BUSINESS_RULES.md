@@ -1,6 +1,6 @@
 # Business rules
 
-Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the current native design changes.
+Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the two App Version implementation passes.
 
 ## Identity and academy access
 
@@ -11,6 +11,8 @@ Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba3
 - Team affiliation may be free text. Legacy team reads and mutations stay tenant-scoped. The first owned team may establish an affiliation where one is absent. Unit, teacher and class assignments must belong to the relevant academy.
 
 [Auth and memberships](../packages/backend/convex/lib/auth.ts) · [Provisioning](../packages/backend/convex/provisioning.ts) · [Students](../packages/backend/convex/students.ts) · [Teams](../packages/backend/convex/teams.ts)
+
+A native session with multiple accessible profiles that include a dependent opens the profile chooser. Convex resolves the exact academy and student selection before the app enters the selected view.
 
 ## Academy subscription
 

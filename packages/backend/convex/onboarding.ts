@@ -159,12 +159,20 @@ export const listProfileAccess = query({
   handler: async (ctx) => {
     const { subject } = await getAuthUserIdentity(ctx);
     const { choices } = getAcademyChoices(await getProfilesByClerkId(ctx, subject));
+    const units = new Map(await Promise.all(
+      [...new Set(choices.flatMap(choice => choice.profile.unityIds ?? []))].map(
+        async id => [id, await ctx.db.get(id)] as const,
+      ),
+    ));
     const options = await Promise.all(choices.map(async choice => {
       const gym = await ctx.db.get(choice.gymId);
+      const unit = choice.profile.unityIds?.map(id => units.get(id))
+        .find(item => item?.gymId === choice.gymId);
       if (!gym) return null;
       return {
         gymId: choice.gymId,
         gymName: gym.name,
+        unitName: unit?.name || unit?.address || null,
         role: choice.role,
         studentId: choice.role === "student" && choice.profileType === "student"
           ? choice.profile._id as Id<"students">

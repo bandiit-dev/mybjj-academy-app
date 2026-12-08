@@ -1,6 +1,6 @@
 # Architecture
 
-Last updated **2026-12-08** · implementation reviewed at `f5e3ece681baca8f69224fd48763ec2a477ed8dc`.
+Last updated **2026-12-08** · implementation reviewed at `313016d8f1b91b4d9ce0877367dc84f1d60aaa88` with the two App Version implementation passes.
 
 ## System overview
 
@@ -43,7 +43,7 @@ The pnpm workspace contains the three apps, the Convex backend, shared TypeScrip
 1. Clerk authenticates the user through the embedded portal UI or the native mobile sign-in screen. Mobile uses Clerk's sign-in hooks for email, password and email-code steps and opens Clerk AuthView for account creation and additional access methods. Convex validates RS256 JWTs against the configured issuer and audience `convex`. Clients can use the Clerk session token with that audience or request the legacy `convex` template.
 2. The account resolver uses verified Clerk email to link eligible pending profiles. Provisioning checks for an existing verified Clerk account before creating an invitation. The server derives the invitation origin from `APP_URL`.
 3. The backend resolves the active academy and profile from memberships and a persisted selection. A role in one academy grants access only within the selected academy. A guardian selection also carries the selected student ID for actions that require it.
-4. Server-side role, relationship and paid-academy checks gate domain functions. The client combines Convex auth and onboarding status to render the correct view. On mobile, the session ID and token mode key the Convex provider scope so a change from the sign-in token template to the session token refreshes that scope.
+4. Server-side role, relationship and paid-academy checks gate domain functions. The client combines Convex auth and onboarding status to render the correct view. On mobile, the session ID and token mode key the Convex provider scope so a change from the sign-in token template to the session token refreshes that scope. On sign-in with multiple profiles and a linked dependent, the mobile gate waits for the selected academy and student to be reflected in the reactive onboarding status before it mounts the secure routes.
 5. Convex transactions handle database writes and coupled events. Actions handle external I/O, including provider calls and image storage, and invoke internal queries or mutations for scoped reads and writes.
 
 [JWT provider](../packages/backend/convex/auth.config.ts) · [Principal and authorization](../packages/backend/convex/lib/auth.ts) · [Account resolution](../packages/backend/convex/onboarding.ts) · [Native root](../apps/mobile/src/app/_layout.tsx)

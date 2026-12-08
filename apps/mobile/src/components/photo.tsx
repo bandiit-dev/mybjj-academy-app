@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Picker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Button, Copy, Notice, useTask } from "./ui";
+import { AppBadge, Symbol } from "./app-version";
 
 export type UploadPhoto = {
   uri: string;
@@ -12,7 +13,9 @@ export type UploadPhoto = {
   contentType: string;
 };
 
-async function pick(camera: boolean): Promise<UploadPhoto | undefined> {
+export async function pickPhoto(
+  camera: boolean,
+): Promise<UploadPhoto | undefined> {
   if (camera && !(await Picker.requestCameraPermissionsAsync()).granted) {
     throw new Error("Autorize o uso da câmera nos ajustes do aparelho.");
   }
@@ -60,7 +63,7 @@ export function PhotoPicker({
   const task = useTask();
   function open(camera: boolean) {
     void task.run(async () => {
-      const next = await pick(camera);
+      const next = await pickPhoto(camera);
       if (next) onChange(next);
     });
   }
@@ -124,7 +127,13 @@ export function PrivatePhoto({ load }: { load: () => Promise<string | null> }) {
   );
 }
 
-export function Photo({ uri }: { uri: string }) {
+export function Photo({
+  uri,
+  expandLabel,
+}: {
+  uri: string;
+  expandLabel?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const { top, bottom } = useSafeAreaInsets();
@@ -142,6 +151,16 @@ export function Photo({ uri }: { uri: string }) {
           style={styles.preview}
           onError={() => setFailed(true)}
         />
+        {!!expandLabel && (
+          <View style={styles.expand}>
+            <AppBadge
+              tone="dark"
+              leadingIcon={<Symbol name="zoom" color="white" size={16} />}
+            >
+              {expandLabel}
+            </AppBadge>
+          </View>
+        )}
       </Pressable>
       <Modal
         visible={open}
@@ -168,6 +187,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: "#eee",
   },
+  expand: { position: "absolute", bottom: 8, right: 8 },
   full: { flex: 1, backgroundColor: "#000", paddingHorizontal: 12, gap: 16 },
   image: { flex: 1, width: "100%" },
 });

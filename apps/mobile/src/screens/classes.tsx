@@ -1,6 +1,7 @@
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
+import { AccountIndicator } from "@/components/app-account";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import {
@@ -12,6 +13,7 @@ import {
   AppDate,
   AppField,
   AppHeader,
+  AppList,
   AppPage,
   AppTabs,
   AppText,
@@ -22,27 +24,13 @@ import {
   appLayout,
 } from "@/components/app-version";
 import {
-  Button,
-  Card,
   Choose,
-  Copy,
   DateField,
-  Field,
   Notice,
-  Page,
   Pending,
-  Row,
-  SearchList,
-  Title,
   confirm,
   useTask,
 } from "@/components/ui";
-import {
-  PhotoPicker,
-  PrivatePhoto,
-  imageUri,
-  type UploadPhoto,
-} from "@/components/photo";
 import {
   api,
   BELT_LABELS,
@@ -78,36 +66,144 @@ export function className(item: Pick<Doc<"classes">, "classType" | "level">) {
 
 export function Classes() {
   const result = useQuery(api.classes.getStaffClasses, {});
+  const units = useQuery(api.unities.getAllUnities, {});
+  const { displayName } = useProfile();
+  const [modality, setModality] = useState<"all" | Doc<"classes">["classType"]>(
+    "all",
+  );
+  const [unit, setUnit] = useState<"all" | Id<"unities">>("all");
   const router = useRouter();
-  if (!result) return <Pending />;
+  if (!result || !units) return <Pending />;
+  const selectedUnit =
+    units.find((item) => item._id === unit) ??
+    (units.length === 1 ? units[0] : undefined);
+  const classes = result.classes.filter(
+    (item) =>
+      (modality === "all" || item.classType === modality) &&
+      (unit === "all" || item.unityIds.includes(unit)),
+  );
+  const levelLabel = (item: Doc<"classes">) =>
+    item.level === "Advanced" ? "Avançados" : "Iniciantes e Fundamentos";
   return (
-    <SearchList
-      title="Aulas da academia"
-      data={result.classes}
-      label={className}
-      itemKey={(item) => item._id}
-      action={
-        result.isAdmin ? (
-          <Button
-            label="Nova aula"
-            onPress={() => router.push("/aula/editar")}
-          />
-        ) : undefined
-      }
-      render={(item) => (
-        <Row
-          title={className(item)}
-          detail={
-            item.startHour +
-            " · " +
-            item.weekDays
-              .map((day) => dayLabels[WEEK_DAYS.indexOf(day)])
-              .join(", ")
+    <AppList
+      header={
+        <AppHeader
+          brand
+          trailing={
+            <AccountIndicator
+              label={
+                selectedUnit?.name ||
+                selectedUnit?.address ||
+                (units.length ? "Todas as unidades" : displayName)
+              }
+            />
           }
+        />
+      }
+      data={classes}
+      itemKey={(item) => item._id}
+      label={(item) =>
+        [
+          className(item),
+          levelLabel(item),
+          item.classType === "GI" ? "Kimono" : "Sem kimono NOGI",
+          item.startHour,
+        ].join(" ")
+      }
+      placeholder="Buscar por modalidade, nível ou horário…"
+      beforeSearch={
+        <View style={appLayout.between}>
+          <View style={appLayout.fill}>
+            <AppText tone="title">Aulas</AppText>
+            <AppText tone="small">
+              Toque em uma aula para abrir o histórico.
+            </AppText>
+          </View>
+          {result.isAdmin && (
+            <AppButton
+              label="Nova"
+              icon={<Art name="add" />}
+              onPress={() => router.push("/aula/editar")}
+            />
+          )}
+        </View>
+      }
+      listHeader={() => (
+        <View style={[appLayout.between, { flexWrap: "wrap", marginTop: 4 }]}>
+          <View style={appLayout.inline}>
+            {(
+              [
+                { value: "all", label: "Todas" },
+                { value: "GI", label: "GI" },
+                { value: "NOGI", label: "NO-GI" },
+              ] as const
+            ).map((entry) => (
+              <Pressable
+                key={entry.value}
+                accessibilityRole="button"
+                accessibilityState={{ selected: modality === entry.value }}
+                onPress={() => setModality(entry.value)}
+                hitSlop={4}
+              >
+                <AppBadge tone={modality === entry.value ? "dark" : "outline"}>
+                  {entry.label}
+                </AppBadge>
+              </Pressable>
+            ))}
+          </View>
+          <AppChoose
+            compact
+            icon="filterDropdown"
+            label="Filtrar por unidade"
+            value={unit}
+            onChange={setUnit}
+            options={[
+              { value: "all", label: "Lista ativa" },
+              ...units.map((item) => ({
+                value: item._id,
+                label: item.name || item.address,
+              })),
+            ]}
+          />
+        </View>
+      )}
+      render={(item) => (
+        <Pressable
+          accessibilityRole="button"
           onPress={() =>
             router.push({ pathname: "/aula/[id]", params: { id: item._id } })
           }
-        />
+        >
+          <AppCard style={appLayout.between}>
+            <View style={[appLayout.fill, { gap: 8 }]}>
+              <View style={appLayout.inline}>
+                <AppBadge
+                  square
+                  tone={item.classType === "GI" ? "dark" : "neutral"}
+                >
+                  {item.classType === "GI" ? "GI" : "NO-GI"}
+                </AppBadge>
+                <AppText tone="heading" style={appLayout.fill}>
+                  {levelLabel(item)}
+                </AppText>
+              </View>
+              <AppText tone="mono">
+                {item.startHour} ·{" "}
+                {/^[0-9]+$/.test(item.duration)
+                  ? item.duration + " min"
+                  : item.duration}
+              </AppText>
+              <View style={[appLayout.inline, { flexWrap: "wrap", gap: 4 }]}>
+                {item.weekDays.map((day) => (
+                  <AppBadge square key={day}>
+                    {dayLabels[WEEK_DAYS.indexOf(day)].slice(0, 3)}
+                  </AppBadge>
+                ))}
+              </View>
+            </View>
+            <Art name="next" />
+          </AppCard>
+        </Pressable>
       )}
     />
   );
@@ -377,179 +473,6 @@ const historyDateButton = {
   alignItems: "center",
   justifyContent: "center",
 } as const;
-
-export function SessionDetails({ id }: { id: Id<"classSessions"> }) {
-  const data = useQuery(api.classSessions.getStaffSessionLog, {
-    sessionId: id,
-  });
-  return data ? <SessionForm key={id} id={id} data={data} /> : <Pending />;
-}
-
-type Log = FunctionReturnType<typeof api.classSessions.getStaffSessionLog>;
-function SessionForm({ id, data }: { id: Id<"classSessions">; data: Log }) {
-  const [teacher, setTeacher] = useState<Id<"teachers"> | undefined>(
-    data.leadTeacher?.id ?? data.viewerTeacherId ?? data.teachers[0]?.id,
-  );
-  const [notes, setNotes] = useState(data.notes);
-  const [add, setAdd] = useState<Id<"students">[]>([]);
-  const [photo, setPhoto] = useState<UploadPhoto>();
-  const [saved, setSaved] = useState(false);
-  const task = useTask();
-  const save = useMutation(api.classSessions.saveStaffSessionLog);
-  const savePhoto = useAction(api.classSessions.saveStaffSessionLogWithPhoto);
-  const loadPhoto = useAction(api.classSessions.getStaffSessionPhoto);
-  const removePhoto = useMutation(api.classSessions.removeStaffSessionPhoto);
-  const mark = useMutation(api.classSessions.markStaffSessionPresences);
-  const correct = useMutation(api.classSessions.correctStaffSessionAttendance);
-  const available = new Map(
-    [...data.teachers, ...data.eligibleTeachers].map((item) => [
-      item.id,
-      item.name,
-    ]),
-  );
-  return (
-    <Page>
-      <Title>Registro da aula</Title>
-      <Card title="Dados da sessão">
-        {data.isAdmin && (
-          <Choose
-            label="Professor responsável"
-            value={teacher}
-            onChange={setTeacher}
-            options={[...available].map(([value, label]) => ({ value, label }))}
-          />
-        )}
-        <Field
-          label="Observações da aula"
-          value={notes}
-          multiline
-          onChangeText={(value) => {
-            setNotes(value);
-            setSaved(false);
-          }}
-        />
-      </Card>
-      <Card title="Foto da turma">
-        {data.groupPhotoUpdatedAt != null && (
-          <>
-            <PrivatePhoto
-              key={data.groupPhotoUpdatedAt}
-              load={async () => {
-                const bytes = await loadPhoto({ sessionId: id });
-                return bytes && imageUri(bytes, "image/jpeg");
-              }}
-            />
-            <Button
-              label="Apagar foto"
-              secondary
-              disabled={task.busy}
-              onPress={() =>
-                confirm(
-                  "Apagar foto?",
-                  "A foto será removida deste registro.",
-                  () =>
-                    void task.run(() =>
-                      removePhoto({
-                        sessionId: id,
-                        expectedUploadedAt: data.groupPhotoUpdatedAt!,
-                      }),
-                    ),
-                )
-              }
-            />
-          </>
-        )}
-        <PhotoPicker photo={photo} onChange={setPhoto} />
-      </Card>
-      <Card title="Presenças">
-        {data.students.length === 0 && (
-          <Copy>Nenhuma presença registrada.</Copy>
-        )}
-        {data.students.map((student) => (
-          <Choose
-            key={student.id}
-            label={student.name + " · " + BELT_LABELS[student.belt]}
-            value={student.status}
-            options={[
-              { value: "Present", label: "Presente" },
-              { value: "Absent", label: "Ausente" },
-              { value: "Unmarked", label: "Remover marcação" },
-              ...(student.status === "Confirmed"
-                ? [
-                    {
-                      value: "Confirmed" as const,
-                      label: "Confirmada pelo aluno",
-                    },
-                  ]
-                : []),
-            ]}
-            onChange={(status) => {
-              if (status !== "Confirmed")
-                void task.run(() =>
-                  correct({ sessionId: id, studentId: student.id, status }),
-                );
-            }}
-          />
-        ))}
-        {data.availableStudents.length > 0 && (
-          <Choose
-            label="Adicionar aluno presente"
-            onChange={(studentId) =>
-              setAdd((current) =>
-                current.includes(studentId) ? current : [...current, studentId],
-              )
-            }
-            options={data.availableStudents
-              .filter((item) => !add.includes(item.id))
-              .map((item) => ({ value: item.id, label: item.name }))}
-          />
-        )}
-        {add.map((id) => (
-          <Row
-            key={id}
-            title={
-              data.availableStudents.find((item) => item.id === id)?.name ??
-              "Aluno selecionado"
-            }
-            detail="Toque para remover da seleção"
-            onPress={() => setAdd(add.filter((item) => item !== id))}
-          />
-        ))}
-        {!!add.length && (
-          <Button
-            label="Marcar selecionados como presentes"
-            disabled={task.busy}
-            onPress={() =>
-              void task.run(async () => {
-                await mark({ sessionId: id, studentIds: add });
-                setAdd([]);
-              })
-            }
-          />
-        )}
-      </Card>
-      <Notice error={task.error} />
-      {saved && <Copy>Registro salvo.</Copy>}
-      <Button
-        label="Salvar registro"
-        disabled={task.busy}
-        onPress={() =>
-          void task.run(async () => {
-            const params = {
-              sessionId: id,
-              notes,
-              ledByTeacherId: data.isAdmin ? teacher : undefined,
-            };
-            if (photo) await savePhoto({ ...params, base64: photo.base64 });
-            else await save(params);
-            setSaved(true);
-            setPhoto(undefined);
-          })
-        }
-      />
-    </Page>
-  );
-}
 
 export function Occurrence({
   id,

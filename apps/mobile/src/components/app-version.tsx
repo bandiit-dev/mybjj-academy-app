@@ -245,6 +245,23 @@ export function AppButton({
   );
 }
 
+export function AppWordmark({ large }: { large?: boolean }) {
+  return (
+    <View
+      style={[
+        styles.brand,
+        large && { alignSelf: "flex-start", paddingHorizontal: 12 },
+      ]}
+    >
+      <Text
+        style={[styles.brandText, large && { fontSize: 16, lineHeight: 22 }]}
+      >
+        MYBJJACADEMY
+      </Text>
+    </View>
+  );
+}
+
 export function AppHeader({
   title,
   subtitle,
@@ -276,9 +293,7 @@ export function AppHeader({
           </Pressable>
         )}
         {brand ? (
-          <View style={styles.brand}>
-            <Text style={styles.brandText}>MYBJJACADEMY</Text>
-          </View>
+          <AppWordmark />
         ) : (
           <View style={styles.fill}>
             <AppText tone="section">{title}</AppText>
@@ -339,10 +354,14 @@ export function AppBadge({
   tone = "neutral",
   icon,
   onPress,
+  square,
+  leadingIcon,
 }: {
   children: ReactNode;
   tone?: "neutral" | "positive" | "warning" | "danger" | "dark" | "outline";
   icon?: ReactNode;
+  square?: boolean;
+  leadingIcon?: ReactNode;
   onPress?: () => void;
 }) {
   const palette = {
@@ -355,10 +374,12 @@ export function AppBadge({
   }[tone];
   const style = [
     styles.badge,
+    square && { borderRadius: 4 },
     { backgroundColor: palette[0], borderColor: palette[2] },
   ];
   const body = (
     <>
+      {leadingIcon}
       <AppText tone="caption" style={{ color: palette[1] }}>
         {children}
       </AppText>
@@ -379,11 +400,13 @@ export function AppAvatar({
   uri,
   size = 48,
   onPress,
+  light,
 }: {
   name: string;
   uri?: string;
   size?: number;
   onPress?: () => void;
+  light?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [uri]);
@@ -398,6 +421,7 @@ export function AppAvatar({
     <View
       style={[
         styles.avatar,
+        light && { backgroundColor: "#e9e5e5", borderColor: "transparent" },
         { height: size, width: size, borderRadius: size / 2 },
       ]}
     >
@@ -408,7 +432,10 @@ export function AppAvatar({
           style={StyleSheet.absoluteFillObject}
         />
       ) : (
-        <AppText tone="label" style={styles.avatarText}>
+        <AppText
+          tone="label"
+          style={[styles.avatarText, light && { color: appColors.ink }]}
+        >
           {initials || "?"}
         </AppText>
       )}
@@ -439,6 +466,7 @@ export function AppList<T>({
   itemKey,
   render,
   listHeader,
+  beforeSearch,
 }: {
   header: ReactNode;
   footer?: ReactNode;
@@ -447,7 +475,8 @@ export function AppList<T>({
   placeholder: string;
   itemKey: (item: T) => string;
   render: (item: T) => ReactNode;
-  listHeader?: ReactNode;
+  listHeader?: (count: number) => ReactNode;
+  beforeSearch?: ReactNode;
 }) {
   const [search, setSearch] = useState("");
   const normalize = (value: string) =>
@@ -456,17 +485,21 @@ export function AppList<T>({
       .replace(/\p{Diacritic}/gu, "")
       .toLowerCase();
   const query = normalize(search.trim());
+  const filtered = data.filter((item) =>
+    normalize(label(item)).includes(query),
+  );
   return (
     <View style={styles.page}>
       {header}
       <FlatList
-        data={data.filter((item) => normalize(label(item)).includes(query))}
+        data={filtered}
         keyboardShouldPersistTaps="handled"
         keyExtractor={itemKey}
         contentContainerStyle={styles.content}
         ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
         ListHeaderComponent={
-          <View style={{ gap: 16, marginBottom: 16 }}>
+          <View style={{ gap: 12, marginBottom: 16 }}>
+            {beforeSearch}
             <View style={styles.search}>
               <Art name="search" />
               <TextInput
@@ -478,7 +511,7 @@ export function AppList<T>({
                 style={styles.searchInput}
               />
             </View>
-            {listHeader}
+            {listHeader?.(filtered.length)}
           </View>
         }
         ListEmptyComponent={
@@ -498,6 +531,7 @@ export function AppList<T>({
 export function AppChoose<T extends string>({
   compact,
   mono,
+  hideLabel,
   icon = "dropdown",
   ...props
 }: {
@@ -508,6 +542,7 @@ export function AppChoose<T extends string>({
   clearLabel?: string;
   compact?: boolean;
   mono?: boolean;
+  hideLabel?: boolean;
   icon?: "dropdown" | "filterDropdown" | "dueDropdown";
 }) {
   return (
@@ -530,7 +565,7 @@ export function AppChoose<T extends string>({
           <Art name={icon} />
         </Pressable>
       )}
-      hideLabel={compact}
+      hideLabel={compact || hideLabel}
     />
   );
 }
@@ -540,15 +575,23 @@ export function AppDate({
   value,
   onChange,
   mode,
+  hideLabel,
+  maximum,
+  quiet,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   mode?: "time";
+  hideLabel?: boolean;
+  maximum?: string;
+  quiet?: boolean;
 }) {
   return (
     <DateField
       mode={mode}
+      hideLabel={hideLabel}
+      maximum={maximum}
       label={label}
       value={value}
       onChange={onChange}
@@ -558,10 +601,12 @@ export function AppDate({
           accessibilityRole="button"
           accessibilityLabel={label + ", " + text}
           onPress={onPress}
-          style={styles.select}
+          style={[styles.select, quiet && { backgroundColor: appColors.paper }]}
         >
           <AppText tone="mono">{text}</AppText>
-          <Symbol name={mode === "time" ? "time" : "calendar"} size={16} />
+          {!quiet && (
+            <Symbol name={mode === "time" ? "time" : "calendar"} size={16} />
+          )}
         </Pressable>
       )}
     />
