@@ -1,5 +1,5 @@
 import { isClerkAPIResponseError, useSignIn } from "@clerk/expo";
-import { AuthView } from "@clerk/expo/native";
+import { AuthView, type AuthViewMode } from "@clerk/expo/native";
 import { StatusBar } from "expo-status-bar";
 import { useRef, useState } from "react";
 import {
@@ -12,25 +12,23 @@ import {
   Text,
   TextInput,
   View,
-  useWindowDimensions,
 } from "react-native";
 import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { colors } from "@/components/ui";
-import { Wordmark } from "@/components/wordmark";
 
 const background = require("../../assets/login/background.png");
 const mail = require("../../assets/login/mail.png");
-
-type Step = "email" | "password" | "emailCode" | "deviceCode";
+const wordmark = require("../../assets/login/wordmark.png");
 
 const steps = {
   email: {
-    heading: "Faça o login\nem sua conta",
-    description: "Utilize seu e-mail para continuar.",
-    field: "Seu e-mail",
+    heading: "Entrar na conta",
+    description:
+      "Informe seu e-mail para continuar com senha ou código de acesso.",
+    field: "E-mail",
     button: "Continuar",
   },
   password: {
@@ -52,7 +50,27 @@ const steps = {
     field: "Código de verificação",
     button: "Verificar código",
   },
+  recoveryEmail: {
+    heading: "Recuperar acesso",
+    description: "Informe o e-mail da sua conta para receber um código.",
+    field: "E-mail",
+    button: "Enviar código",
+  },
+  recoveryCode: {
+    heading: "Confira seu e-mail",
+    description: "Digite o código que enviamos para redefinir sua senha.",
+    field: "Código de verificação",
+    button: "Verificar código",
+  },
+  newPassword: {
+    heading: "Crie uma nova senha",
+    description: "Use esta senha no próximo acesso à sua conta.",
+    field: "Nova senha",
+    button: "Salvar senha",
+  },
 } as const;
+
+type Step = keyof typeof steps;
 
 function checkClerk(result: { error: unknown }) {
   if (result.error) throw result.error;
@@ -70,6 +88,12 @@ function errorCopy(cause: unknown, step: Step) {
     case "verification_expired":
       return "O código expirou. Solicite um novo código.";
     default:
+      if (step === "recoveryEmail") {
+        return "Não foi possível enviar o código. Confira o e-mail e tente novamente.";
+      }
+      if (step === "newPassword") {
+        return "Não foi possível salvar a senha. Escolha outra senha e tente novamente.";
+      }
       return step === "email"
         ? "Não foi possível continuar com este e-mail. Confira o endereço ou use outra opção de acesso."
         : "Não foi possível entrar. Tente novamente ou use outra opção de acesso.";
@@ -78,7 +102,6 @@ function errorCopy(cause: unknown, step: Step) {
 
 export function SignInScreen() {
   const { signIn } = useSignIn();
-  const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const input = useRef<TextInput>(null);
   const inFlight = useRef(false);
@@ -88,19 +111,13 @@ export function SignInScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [providerView, setProviderView] = useState(false);
+  const [providerMode, setProviderMode] = useState<AuthViewMode>();
 
   const content = steps[step];
-  const isEmail = step === "email";
-  const isPassword = step === "password";
+  const isEmail = step === "email" || step === "recoveryEmail";
+  const isPassword = step === "password" || step === "newPassword";
   const isCode = !isEmail && !isPassword;
   const inputValue = isEmail ? email : credential;
-  const logoWidth = Math.min(352, width - 38);
-  const edgePadding = Math.max(insets.top, insets.bottom, 16);
-  const verticalOffset = Math.max(
-    0,
-    Math.min(183, ((height - 580) * 183) / 264),
-  );
 
   function changeStep(next: Step) {
     Keyboard.dismiss();
@@ -110,9 +127,9 @@ export function SignInScreen() {
     setMessage("");
   }
 
-  function openProviderView() {
+  function openProviderView(mode: AuthViewMode = "signInOrUp") {
     changeStep("email");
-    setProviderView(true);
+    setProviderMode(mode);
   }
 
   async function run(operation: () => Promise<void>) {
@@ -164,11 +181,13 @@ export function SignInScreen() {
 
   async function resendCode() {
     await run(async () => {
-      checkClerk(
-        step === "deviceCode"
-          ? await signIn.mfa.sendEmailCode()
-          : await signIn.emailCode.sendCode(),
-      );
+      if (step === "deviceCode") {
+        checkClerk(await signIn.mfa.sendEmailCode());
+      } else if (step === "recoveryCode") {
+        checkClerk(await signIn.resetPasswordEmailCode.sendCode());
+      } else {
+        checkClerk(await signIn.emailCode.sendCode());
+      }
       setCredential("");
       setMessage("Enviamos um novo código para seu e-mail.");
     });
@@ -191,6 +210,26 @@ export function SignInScreen() {
 
     await run(async () => {
       switch (step) {
+        case "recoveryEmail":
+          checkClerk(await signIn.create({ identifier: address }));
+          if (
+            signIn.supportedFirstFactors.some(
+              ({ strategy }) => strategy === "reset_password_email_code",
+            )
+          ) {
+            checkClerk(await signIn.resetPasswordEmailCode.sendCode());
+            changeStep("recoveryCode");
+          } else if (
+            signIn.supportedFirstFactors.some(
+              ({ strategy }) => strategy === "email_code",
+            )
+          ) {
+            checkClerk(await signIn.emailCode.sendCode());
+            changeStep("emailCode");
+          } else {
+            openProviderView("signIn");
+          }
+          return;
         case "email":
           checkClerk(await signIn.create({ identifier: address }));
           if (
@@ -223,16 +262,34 @@ export function SignInScreen() {
             await signIn.mfa.verifyEmailCode({ code: credential.trim() }),
           );
           break;
+        case "recoveryCode":
+          checkClerk(
+            await signIn.resetPasswordEmailCode.verifyCode({
+              code: credential.trim(),
+            }),
+          );
+          changeStep("newPassword");
+          return;
+        case "newPassword":
+          checkClerk(
+            await signIn.resetPasswordEmailCode.submitPassword({
+              password: credential,
+            }),
+          );
+          break;
       }
       await finishSignIn();
     });
   }
 
-  if (providerView) {
+  if (providerMode) {
     return (
       <SafeAreaView style={styles.provider}>
         <StatusBar style="dark" />
-        <AuthView mode="signInOrUp" onDismiss={() => setProviderView(false)} />
+        <AuthView
+          mode={providerMode}
+          onDismiss={() => setProviderMode(undefined)}
+        />
       </SafeAreaView>
     );
   }
@@ -244,220 +301,335 @@ export function SignInScreen() {
         source={background}
         resizeMode="stretch"
         style={styles.background}
+        accessible={false}
       />
       <ScrollView
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={[
           styles.scroll,
           {
-            paddingTop: edgePadding,
-            paddingBottom: edgePadding + verticalOffset,
+            paddingTop: Math.max(insets.top, 24),
+            paddingBottom: Math.max(insets.bottom, 32),
+            paddingLeft: Math.max(insets.left, 19),
+            paddingRight: Math.max(insets.right, 19),
           },
         ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <Wordmark width={logoWidth} style={styles.wordmark} />
-
-        <View style={styles.content}>
-          <View style={styles.headline}>
-            <Text accessibilityRole="header" style={styles.title}>
-              {content.heading}
+        <View style={styles.main}>
+          <View style={styles.brand}>
+            <Image
+              source={wordmark}
+              resizeMode="contain"
+              accessibilityRole="image"
+              accessibilityLabel="My BJJ Academy"
+              style={styles.wordmark}
+            />
+            <Text style={styles.description}>
+              A plataforma completa para gestão
             </Text>
-            <Text style={styles.description}>{content.description}</Text>
+            <Text style={styles.tagline}>da sua academia de jiu-jitsu.</Text>
           </View>
 
-          <View style={styles.form}>
-            <View style={styles.field}>
-              {isEmail && <Image source={mail} style={styles.mail} />}
-              <TextInput
-                key={step}
-                ref={input}
-                accessibilityLabel={content.field}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete={
-                  isEmail
-                    ? "email"
-                    : isPassword
-                      ? "current-password"
-                      : "one-time-code"
-                }
-                editable={!busy}
-                keyboardType={
-                  isEmail ? "email-address" : isCode ? "number-pad" : "default"
-                }
-                onChangeText={isEmail ? setEmail : setCredential}
-                onSubmitEditing={() => void submit()}
-                placeholder={content.field}
-                placeholderTextColor={colors.muted}
-                returnKeyType="go"
-                secureTextEntry={isPassword}
-                style={styles.input}
-                value={inputValue}
-              />
+          <View style={styles.card}>
+            <View style={styles.headline}>
+              <Text accessibilityRole="header" style={styles.title}>
+                {content.heading}
+              </Text>
+              <Text style={styles.description}>{content.description}</Text>
             </View>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={content.button}
-              accessibilityState={{ disabled: busy, busy }}
-              disabled={busy}
-              onPress={() => void submit()}
-              style={({ pressed }) => [
-                styles.continue,
-                pressed && styles.pressed,
-              ]}
-            >
-              {busy ? (
-                <ActivityIndicator color={fieldInk} />
-              ) : (
-                <Text style={styles.buttonLabel}>{content.button}</Text>
-              )}
-            </Pressable>
-          </View>
+            <View style={styles.form}>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>{content.field}</Text>
+                <View style={styles.field}>
+                  {isEmail && (
+                    <Image
+                      source={mail}
+                      style={styles.mail}
+                      accessible={false}
+                    />
+                  )}
+                  <TextInput
+                    key={step}
+                    ref={input}
+                    accessibilityLabel={content.field}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete={
+                      isEmail
+                        ? "email"
+                        : step === "newPassword"
+                          ? "new-password"
+                          : isPassword
+                            ? "current-password"
+                            : "one-time-code"
+                    }
+                    editable={!busy}
+                    keyboardType={
+                      isEmail
+                        ? "email-address"
+                        : isCode
+                          ? "number-pad"
+                          : "default"
+                    }
+                    onChangeText={isEmail ? setEmail : setCredential}
+                    onSubmitEditing={() => void submit()}
+                    placeholder={isEmail ? "Seu e-mail" : content.field}
+                    placeholderTextColor={muted}
+                    returnKeyType="go"
+                    secureTextEntry={isPassword}
+                    selectionColor={muted}
+                    style={styles.input}
+                    value={inputValue}
+                  />
+                </View>
+                {!!error && (
+                  <Text accessibilityRole="alert" style={styles.error}>
+                    {error}
+                  </Text>
+                )}
+                {!!message && (
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={styles.description}
+                  >
+                    {message}
+                  </Text>
+                )}
+              </View>
 
-          {!!error && (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {error}
-            </Text>
-          )}
-          {!!message && (
-            <Text accessibilityLiveRegion="polite" style={styles.description}>
-              {message}
-            </Text>
-          )}
-          {(!isEmail || !!error) && (
-            <View style={styles.actions}>
-              {isCode && (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busy}
-                  onPress={() => void resendCode()}
-                >
-                  <Text style={styles.action}>Reenviar código</Text>
-                </Pressable>
-              )}
-              {!isEmail && (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busy}
-                  onPress={() => changeStep("email")}
-                >
-                  <Text style={styles.action}>Trocar e-mail</Text>
-                </Pressable>
-              )}
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={content.button}
+                accessibilityState={{ disabled: busy, busy }}
                 disabled={busy}
-                onPress={openProviderView}
+                onPress={() => void submit()}
+                style={({ pressed }) => [
+                  styles.continue,
+                  pressed && styles.pressed,
+                ]}
               >
-                <Text style={styles.action}>Outras opções de acesso</Text>
+                {busy ? (
+                  <ActivityIndicator color={buttonInk} />
+                ) : (
+                  <Text style={styles.buttonLabel}>{content.button}</Text>
+                )}
               </Pressable>
             </View>
-          )}
+
+            <View style={styles.actions}>
+              {step === "email" || step === "password" ? (
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  disabled={busy}
+                  onPress={() => changeStep("recoveryEmail")}
+                >
+                  <Text style={styles.action}>Recuperar acesso</Text>
+                </Pressable>
+              ) : null}
+              {step === "email" ? (
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  disabled={busy}
+                  onPress={() => openProviderView("signUp")}
+                >
+                  <Text style={styles.action}>Criar conta / academia</Text>
+                </Pressable>
+              ) : (
+                <>
+                  {isCode && (
+                    <Pressable
+                      accessibilityRole="button"
+                      hitSlop={8}
+                      disabled={busy}
+                      onPress={() => void resendCode()}
+                    >
+                      <Text style={styles.action}>Reenviar código</Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    disabled={busy}
+                    onPress={() => changeStep("email")}
+                  >
+                    <Text style={styles.action}>
+                      {step === "recoveryEmail" || step === "newPassword"
+                        ? "Voltar ao login"
+                        : "Trocar e-mail"}
+                    </Text>
+                  </Pressable>
+                </>
+              )}
+              {(!!error ||
+                step === "password" ||
+                step === "emailCode" ||
+                step === "deviceCode") && (
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  disabled={busy}
+                  onPress={() => openProviderView()}
+                >
+                  <Text style={styles.action}>Outras opções de acesso</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
         </View>
+
+        <Text style={styles.footer}>
+          Acesso unificado para alunos, responsáveis, professores e
+          administradores.
+        </Text>
       </ScrollView>
     </View>
   );
 }
 
-const fieldInk = "#1a1c1e";
-const copyColor = "#eee";
+const ink = "#e5e2e1";
+const muted = "#c8c5cb";
+const border = "#47464b";
+const buttonInk = "#1b1b1e";
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#1e2022" },
+  screen: { flex: 1, backgroundColor: "#141313" },
   provider: { flex: 1, backgroundColor: colors.card },
   background: {
     ...StyleSheet.absoluteFillObject,
     width: "100%",
     height: "100%",
   },
-  scroll: {
+  scroll: { flexGrow: 1, alignItems: "center" },
+  main: {
     flexGrow: 1,
-    alignItems: "center",
+    width: "100%",
+    maxWidth: 352,
     justifyContent: "center",
-    paddingHorizontal: 24,
+    gap: 24,
   },
-  wordmark: { marginBottom: 68, marginLeft: -10 },
-  content: { width: "100%", maxWidth: 327, gap: 32 },
-  headline: { gap: 12, alignItems: "center" },
-  title: {
-    color: copyColor,
-    fontFamily: "Inter-Bold",
-    fontSize: 32,
-    letterSpacing: -0.64,
-    lineHeight: 41.6,
+  brand: { alignItems: "center", gap: 12, paddingBottom: 12 },
+  wordmark: { width: 286.19, maxWidth: "100%", height: 48 },
+  tagline: {
+    color: ink,
+    fontFamily: "Instrument",
+    fontSize: 16,
+    lineHeight: 24,
     textAlign: "center",
+    includeFontPadding: false,
+  },
+  card: {
+    padding: 24,
+    gap: 16,
+    borderWidth: 1,
+    borderColor: border,
+    borderRadius: 16,
+    backgroundColor: "#1c1b1c",
+  },
+  headline: { gap: 4 },
+  title: {
+    color: ink,
+    fontFamily: "RedHat-Bold",
+    fontSize: 24,
+    lineHeight: 30,
+    letterSpacing: -0.2,
     includeFontPadding: false,
   },
   description: {
-    color: copyColor,
-    fontFamily: "Inter-Medium",
-    fontSize: 12,
-    letterSpacing: -0.12,
-    lineHeight: 16.8,
-    textAlign: "center",
+    color: muted,
+    fontFamily: "Instrument",
+    fontSize: 14,
+    lineHeight: 20,
     includeFontPadding: false,
   },
-  form: { gap: 24 },
+  form: { gap: 16 },
+  fieldGroup: { gap: 4 },
+  fieldLabel: {
+    color: ink,
+    fontFamily: "Instrument-Semibold",
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 0.2,
+    includeFontPadding: false,
+  },
   field: {
     alignItems: "center",
     flexDirection: "row",
-    gap: 12,
-    minHeight: 46,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: colors.card,
-    shadowColor: "#e4e5e7",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.24,
-    shadowRadius: 2,
+    gap: 11,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: border,
+    borderRadius: 12,
+    backgroundColor: "#0e0e0e",
   },
-  mail: { width: 16, height: 16 },
+  mail: { width: 18, height: 18 },
   input: {
     flex: 1,
-    minHeight: 46,
+    minWidth: 0,
+    minHeight: 42,
     paddingHorizontal: 0,
-    color: fieldInk,
-    fontFamily: "Inter-Medium",
+    paddingVertical: 8,
+    color: ink,
+    fontFamily: "Instrument",
     fontSize: 14,
-    letterSpacing: -0.14,
+    includeFontPadding: false,
   },
   continue: {
     alignItems: "center",
     justifyContent: "center",
     minHeight: 48,
-    paddingHorizontal: 24,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: "#eff0f6",
-    borderRadius: 10,
-    backgroundColor: colors.card,
-    boxShadow: "inset 0 -3px 6px rgba(244,245,250,0.6)",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 8,
+    backgroundColor: "#c8c5ca",
   },
-  pressed: { backgroundColor: "#f4f5fa" },
+  pressed: { backgroundColor: "#e5e2e1" },
   buttonLabel: {
-    color: fieldInk,
-    fontFamily: "Inter-Medium",
+    color: buttonInk,
+    fontFamily: "Instrument-Semibold",
     fontSize: 14,
-    letterSpacing: -0.14,
-    lineHeight: 19.6,
+    lineHeight: 18,
+    letterSpacing: 0.1,
     textAlign: "center",
     includeFontPadding: false,
   },
   error: {
     color: "#ffd4d4",
-    fontFamily: "Inter-Medium",
+    fontFamily: "Instrument",
     fontSize: 14,
-    textAlign: "center",
-  },
-  actions: { alignItems: "center", gap: 4, marginTop: -16 },
-  action: {
-    color: copyColor,
-    fontFamily: "Inter-Medium",
-    fontSize: 13,
     lineHeight: 20,
-    padding: 12,
-    textDecorationLine: "underline",
+    includeFontPadding: false,
+  },
+  actions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    gap: 12,
+    borderTopWidth: 1,
+    borderTopColor: border,
+    paddingTop: 8,
+  },
+  action: {
+    color: muted,
+    fontFamily: "Instrument-Semibold",
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 0.2,
+    includeFontPadding: false,
+  },
+  footer: {
+    maxWidth: 352,
+    marginTop: 16,
+    color: muted,
+    fontFamily: "Instrument",
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 0.1,
+    textAlign: "center",
+    includeFontPadding: false,
   },
 });

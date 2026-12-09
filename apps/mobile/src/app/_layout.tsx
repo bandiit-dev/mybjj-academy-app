@@ -60,8 +60,6 @@ function Routes() {
     "Geist-Regular": require("../../assets/fonts/Geist-Regular.ttf"),
     "Geist-SemiBold": require("../../assets/fonts/Geist-SemiBold.ttf"),
     "Geist-Bold": require("../../assets/fonts/Geist-Bold.ttf"),
-    "Inter-Medium": require("../../assets/fonts/inter/Inter-Medium.ttf"),
-    "Inter-Bold": require("../../assets/fonts/inter/Inter-Bold.ttf"),
   });
   const ready = isLoaded && (fontsLoaded || Boolean(fontError));
   useEffect(() => {
