@@ -1,6 +1,6 @@
 # Development
 
-Last updated **2026-12-08** · implementation reviewed at `52c7e52946af273c9ba780f6fec93292be883a35` with the native startup recovery change.
+Last updated **2026-12-09** · implementation reviewed at `cc236956eb0918f54c850c1b81a2d9fb1b99672c` with the Android splash resource fix.
 
 ## Prerequisites and setup
 
@@ -55,6 +55,7 @@ Use a native development or Release build for Clerk's native AuthView. From the 
 - **Sessão indisponível.** Check the Convex URL, Clerk publishable key, configured issuer and token audience for the same deployment. Check a fresh sign-in as well as an existing cached session. The root provider remounts on session or token-mode changes.
 - **Não foi possível iniciar o app.** After 12 seconds waiting for startup, the app offers a reload. If the production Clerk Frontend API responds with `native_api_disabled`, enable Native API on the production instance and verify the iOS registration matches the signed app's App ID Prefix and Bundle ID. [Clerk Expo production setup](https://clerk.com/docs/guides/development/deployment/expo)
 - **iOS native setup.** Verify `pod --version`, the selected Xcode toolchain and the correct signing team. Build as the signed-in Mac user. When troubleshooting generated native code, inspect any uncommitted native edits before regenerating.
+- **Android build cannot find `drawable/splashscreen_logo`.** The pinned Expo splash plugin needs an Android image to generate the drawable referenced by the launch theme. The transparent image in [app.json](../apps/mobile/app.json) preserves the white native background until the React Native launch screen appears.
 - **Outdated iPhone app name.** The Expo name is set in [app.json](../apps/mobile/app.json). If a previously generated iOS project still uses an older name, check `CFBundleDisplayName` in its `Info.plist` before rebuilding. Install the rebuilt app over the existing installation using the same bundle identifier.
 - **Stripe unavailable or wrong return origin.** Check the Convex secrets, price and webhook pairing for test/live mode. `APP_URL` should be your admin portal origin. Refer to [deployment](DEPLOYMENT.md).
 - **Payments no longer loading after backend deploy.** Confirm the academy-student link backfill completed before deploying clients that need the index.

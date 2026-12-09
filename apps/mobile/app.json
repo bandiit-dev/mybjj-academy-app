@@ -7,7 +7,10 @@
     "icon": "./assets/app-icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "platforms": ["ios", "android"],
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "experiments": {
       "typedRoutes": true
     },
@@ -15,7 +18,11 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#ffffff",
+          "android": {
+            "image": "./assets/splash/android-placeholder.png",
+            "imageWidth": 4
+          }
         }
       ],
       [
@@ -42,7 +49,12 @@
       }
     },
     "android": {
-      "package": "com.igormiguelbs.mybjjacademymobile"
+      "package": "com.bandiitdev.mybjjacademymobile"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "48b7bc7a-ecf9-4bb7-95e7-2bf38f883570"
+      }
     }
   }
 }

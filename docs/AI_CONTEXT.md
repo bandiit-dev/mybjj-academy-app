@@ -1,6 +1,6 @@
 # My BJJ Academy AI context
 
-Generated **2026-12-09**, workspace HEAD `12d8f6dde080d744a8e9898d8aaf5fbdfa890e41`.
+Generated **2026-12-09**, workspace HEAD `cc236956eb0918f54c850c1b81a2d9fb1b99672c`.
 
 Generated from the repository documentation. The source documents distinguish inspected implementation from recommendations and provider settings that require verification. Coverage labels describe the analyzed source code. This export contains no runtime configuration values or customer records.
 

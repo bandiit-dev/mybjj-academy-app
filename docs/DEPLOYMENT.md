@@ -1,6 +1,6 @@
 # Deployment and operations
 
-Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the two App Version implementation passes.
+Last updated **2026-12-09** · implementation reviewed at `cc236956eb0918f54c850c1b81a2d9fb1b99672c` with the Android package identifier and EAS build profile changes.
 
 ## Infrastructure and environments
 
@@ -13,6 +13,10 @@ Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba3
 | GitHub Actions | [Dependency inventory](../.github/workflows/dependency-audit.yml) runs on dependency-related pushes/PRs, daily and manually. It uploads CSV and JSON for 30 days and annotates high/critical advisories. It fails when inventory generation fails. General build/test/deploy pipelines require separate verification. |
 
 Development and preview should use isolated Clerk, Convex and Stripe resources for integration tests. Verify the current Vercel project settings, linked Git branches, domains, provider credentials, production versions and the advertised support coverage in the dashboards. [Variable inventory](DEVELOPMENT.md#environment-variables)
+
+Use `com.bandiitdev.mybjjacademymobile` for the Play Console app and the production Clerk Android registration. The generated Android project reads its application ID from `expo.android.package` in [app.json](../apps/mobile/app.json). A previously generated Android project needs to be refreshed before it can produce a bundle with that identifier.
+
+From `apps/mobile`, run `pnpm dlx eas-cli@latest build --platform android --profile production`. The [EAS configuration](../apps/mobile/eas.json) builds an Android App Bundle (`.aab`) for store distribution and manages the Android version code remotely. Set `EXPO_PUBLIC_CONVEX_URL` and `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` in the Expo project's `production` environment before building.
 
 ## Publishing web and backend
 
