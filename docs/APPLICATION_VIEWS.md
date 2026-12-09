@@ -1,6 +1,6 @@
 # Application views
 
-Last updated **2026-12-08** · implementation reviewed at `0e281bb26c19223939f136be5ad16d8306771337` with the mobile payment ordering change.
+Last updated **2026-12-08** · implementation reviewed at `52c7e52946af273c9ba780f6fec93292be883a35` with the native startup recovery change.
 
 ## Navigation and access
 
@@ -56,7 +56,7 @@ All 20 visible App Version frames are implemented across launch, teacher and adm
 
 | View and route | Access | Layout, data and actions | API and source |
 | --- | --- | --- | --- |
-| Launch and Entrar `/entrar` | Public. | Branded launch and a dark login screen with an email-first form. Offers password or email code according to the account, plus email verification when Clerk requires device confirmation. Account creation, recovery and additional methods are available in the native Clerk view. Invalid fields and failed attempts show inline feedback. | Clerk, `onboarding.resolvePortalAccount`. [Launch screen](../apps/mobile/src/components/launch-screen.tsx) · [Login](../apps/mobile/src/screens/sign-in.tsx) |
+| Launch and Entrar `/entrar` | Public. | Branded launch and a dark login screen with an email-first form. If startup stalls, the launch screen gives way to a Tentar novamente button that reloads the app. Offers password or email code according to the account, plus email verification when Clerk requires device confirmation. Account creation, recovery and additional methods are available in the native Clerk view. Invalid fields and failed attempts show inline feedback. | Clerk, `onboarding.resolvePortalAccount`. [Launch screen](../apps/mobile/src/components/launch-screen.tsx) · [Login](../apps/mobile/src/screens/sign-in.tsx) |
 | Home `/` | Admin, teacher, student. | Admins see totals, monthly attendance and highlights, recent students, belt transition references, belt distribution and classes taught per teacher. Teachers see monthly teaching totals and the next eligible class today. Students see the current belt and degrees, a tappable weekly strip and attendance actions for the selected date. | `studentPortal`, `enrollments`, `classes`, `classSessions`, `graduations`, `students`, `teachers`, `unities`. [Home](../apps/mobile/src/screens/home.tsx) · [Student](../apps/mobile/src/screens/student.tsx) |
 | Aulas `/aulas` | Staff or student. | Staff search by modality, level or time, filter the recurring list by modality or unit, and open class history. The student agenda has date navigation and a filter for real attendance or session states. | `classes.getStaffClasses`, `studentPortal`, `enrollments`. [Classes](../apps/mobile/src/screens/classes.tsx) · [Student](../apps/mobile/src/screens/student.tsx) |
 | Conta `/conta` | Authenticated. | Academy/profile switching is available from the account screen. Branded headers show the same wordmark as sign-in. The account screen also offers sign-out. Student profile shows the protected photo, belt and degree history, tuition price per period, payment status and dates. The staff menu links to admin operations or the teacher’s own history. | `onboarding`, `studentPortal`, `graduations`, `studentPhotos`. [Account](../apps/mobile/src/screens/home.tsx) · [Student profile](../apps/mobile/src/screens/student.tsx) |

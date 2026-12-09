@@ -1,6 +1,6 @@
 # My BJJ Academy AI context
 
-Generated **2026-12-08**, workspace HEAD `3751b27565aa129e1ac0664bfef671962b2602f3`.
+Generated **2026-12-08**, workspace HEAD `52c7e52946af273c9ba780f6fec93292be883a35`.
 
 Generated from the repository documentation. The source documents distinguish inspected implementation from recommendations and provider settings that require verification. Coverage labels describe the analyzed source code. This export contains no runtime configuration values or customer records.
 
@@ -232,7 +232,7 @@ All 20 visible App Version frames are implemented across launch, teacher and adm
 
 | View and route | Access | Layout, data and actions | API and source |
 | --- | --- | --- | --- |
-| Launch and Entrar `/entrar` | Public. | Branded launch and a dark login screen with an email-first form. Offers password or email code according to the account, plus email verification when Clerk requires device confirmation. Account creation, recovery and additional methods are available in the native Clerk view. Invalid fields and failed attempts show inline feedback. | Clerk, `onboarding.resolvePortalAccount`. Launch screen · Login |
+| Launch and Entrar `/entrar` | Public. | Branded launch and a dark login screen with an email-first form. If startup stalls, the launch screen gives way to a Tentar novamente button that reloads the app. Offers password or email code according to the account, plus email verification when Clerk requires device confirmation. Account creation, recovery and additional methods are available in the native Clerk view. Invalid fields and failed attempts show inline feedback. | Clerk, `onboarding.resolvePortalAccount`. Launch screen · Login |
 | Home `/` | Admin, teacher, student. | Admins see totals, monthly attendance and highlights, recent students, belt transition references, belt distribution and classes taught per teacher. Teachers see monthly teaching totals and the next eligible class today. Students see the current belt and degrees, a tappable weekly strip and attendance actions for the selected date. | `studentPortal`, `enrollments`, `classes`, `classSessions`, `graduations`, `students`, `teachers`, `unities`. Home · Student |
 | Aulas `/aulas` | Staff or student. | Staff search by modality, level or time, filter the recurring list by modality or unit, and open class history. The student agenda has date navigation and a filter for real attendance or session states. | `classes.getStaffClasses`, `studentPortal`, `enrollments`. Classes · Student |
 | Conta `/conta` | Authenticated. | Academy/profile switching is available from the account screen. Branded headers show the same wordmark as sign-in. The account screen also offers sign-out. Student profile shows the protected photo, belt and degree history, tuition price per period, payment status and dates. The staff menu links to admin operations or the teacher’s own history. | `onboarding`, `studentPortal`, `graduations`, `studentPhotos`. Account · Student profile |

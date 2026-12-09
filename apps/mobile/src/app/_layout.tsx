@@ -2,14 +2,23 @@ import { ClerkProvider, useAuth } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
+import { reloadAppAsync } from "expo";
 import { Stack } from "expo-router";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { Component, useEffect, type ReactNode } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 import { LaunchScreen } from "@/components/launch-screen";
 import { appVersionFonts } from "@/components/app-version";
-import { Button, Copy, Page, Title, colors } from "@/components/ui";
+import {
+  Button,
+  Copy,
+  Notice,
+  Page,
+  Title,
+  colors,
+  useTask,
+} from "@/components/ui";
 
 // Convex appends its API paths directly to the deployment URL.
 const url = process.env.EXPO_PUBLIC_CONVEX_URL?.trim().replace(/\/+$/, "");
@@ -45,6 +54,7 @@ class AppErrorBoundary extends Component<
 
 function Routes() {
   const { isLoaded, isSignedIn } = useAuth();
+  const [startupTimedOut, setStartupTimedOut] = useState(false);
   const [fontsLoaded, fontError] = useFonts({
     ...appVersionFonts,
     "Geist-Regular": require("../../assets/fonts/Geist-Regular.ttf"),
@@ -55,9 +65,19 @@ function Routes() {
   });
   const ready = isLoaded && (fontsLoaded || Boolean(fontError));
   useEffect(() => {
-    if (ready) SplashScreen.hide();
+    if (ready) {
+      SplashScreen.hide();
+      return;
+    }
+    const timer = setTimeout(() => setStartupTimedOut(true), 12_000);
+    return () => clearTimeout(timer);
   }, [ready]);
-  if (!ready) return <LaunchScreen onLayout={SplashScreen.hide} />;
+  if (!ready)
+    return startupTimedOut ? (
+      <StartupError />
+    ) : (
+      <LaunchScreen onLayout={SplashScreen.hide} />
+    );
   return (
     <Stack
       screenOptions={{
@@ -72,6 +92,23 @@ function Routes() {
         <Stack.Screen name="(secure)" />
       </Stack.Protected>
     </Stack>
+  );
+}
+
+function StartupError() {
+  const retry = useTask();
+  useEffect(() => SplashScreen.hide(), []);
+  return (
+    <Page>
+      <Title>Não foi possível iniciar o app</Title>
+      <Copy>Confira a conexão e tente novamente.</Copy>
+      <Button
+        label="Tentar novamente"
+        disabled={retry.busy}
+        onPress={() => void retry.run(() => reloadAppAsync())}
+      />
+      <Notice error={retry.error} />
+    </Page>
   );
 }
 

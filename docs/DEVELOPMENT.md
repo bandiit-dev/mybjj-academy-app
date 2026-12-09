@@ -1,6 +1,6 @@
 # Development
 
-Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the two App Version implementation passes.
+Last updated **2026-12-08** · implementation reviewed at `52c7e52946af273c9ba780f6fec93292be883a35` with the native startup recovery change.
 
 ## Prerequisites and setup
 
@@ -53,6 +53,7 @@ For the App Version screens, push the matching Convex functions to the configure
 Use a native development or Release build for Clerk's native AuthView. From the repository root, `pnpm --filter @mybjj/mobile ios --device` can select a connected iPhone. For explicit native generation, run Expo Prebuild for iOS and `pod install` within its generated `ios` directory, then open the generated Xcode workspace or use the package script. Configure Xcode signing, trust and Developer Mode for a physical device. Use the development build with Metro, or set `--configuration Release --no-bundler` for an embedded bundle. For Android, use `pnpm --filter @mybjj/mobile android --device` with the Android SDK. [Mobile quickstart](../apps/mobile/README.md)
 
 - **Sessão indisponível.** Check the Convex URL, Clerk publishable key, configured issuer and token audience for the same deployment. Check a fresh sign-in as well as an existing cached session. The root provider remounts on session or token-mode changes.
+- **Não foi possível iniciar o app.** After 12 seconds waiting for startup, the app offers a reload. If the production Clerk Frontend API responds with `native_api_disabled`, enable Native API on the production instance and verify the iOS registration matches the signed app's App ID Prefix and Bundle ID. [Clerk Expo production setup](https://clerk.com/docs/guides/development/deployment/expo)
 - **iOS native setup.** Verify `pod --version`, the selected Xcode toolchain and the correct signing team. Build as the signed-in Mac user. When troubleshooting generated native code, inspect any uncommitted native edits before regenerating.
 - **Outdated iPhone app name.** The Expo name is set in [app.json](../apps/mobile/app.json). If a previously generated iOS project still uses an older name, check `CFBundleDisplayName` in its `Info.plist` before rebuilding. Install the rebuilt app over the existing installation using the same bundle identifier.
 - **Stripe unavailable or wrong return origin.** Check the Convex secrets, price and webhook pairing for test/live mode. `APP_URL` should be your admin portal origin. Refer to [deployment](DEPLOYMENT.md).
