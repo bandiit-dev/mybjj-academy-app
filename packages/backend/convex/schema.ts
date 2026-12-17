@@ -42,6 +42,7 @@ export default defineSchema({
     status: privacyRequestStatus,
     requesterName: v.string(),
     requesterEmail: v.string(),
+    requesterClerkUserId: v.optional(v.string()),
     representation: v.union(v.literal("self"), v.literal("representative")),
     subjectName: v.optional(v.string()),
     description: v.string(),
@@ -54,7 +55,27 @@ export default defineSchema({
     resolution: v.optional(v.string()),
     revision: v.number(),
     updatedAt: v.number(),
-  }).index("by_gymId", ["gymId"]).index("by_gym_status", ["gymId", "status"]),
+  }).index("by_gymId", ["gymId"]).index("by_gym_status", ["gymId", "status"])
+    .index("by_requester_kind", ["requesterClerkUserId", "kind"]),
+
+  photoReports: defineTable({
+    gymId: v.id("gyms"),
+    target: v.union(v.object({ sessionId: v.id("classSessions") }), v.object({ studentId: v.id("students"), photoId: v.id("images") })),
+    storageId: v.id("_storage"),
+    reportedBy: v.string(),
+    uploadedBy: v.optional(v.string()),
+    reason: v.string(),
+    status: v.union(v.literal("pending"), v.literal("approved"), v.literal("removed")),
+    resolvedBy: v.optional(v.string()),
+    updatedAt: v.number(),
+  }).index("by_storage", ["storageId"]).index("by_gym_status", ["gymId", "status"]),
+
+  academyModerationBlocks: defineTable({
+    gymId: v.id("gyms"),
+    clerkUserId: v.string(),
+    reportId: v.id("photoReports"),
+    blockedBy: v.string(),
+  }).index("by_gym_user", ["gymId", "clerkUserId"]),
 
   privacyRequestEvents: defineTable({
     requestId: v.id("privacyRequests"),
@@ -347,6 +368,7 @@ export default defineSchema({
     notes: v.string(),
     groupPhotoStorageId: v.optional(v.id("_storage")),
     groupPhotoUpdatedAt: v.optional(v.number()),
+    groupPhotoUploadedBy: v.optional(v.string()),
     updatedAt: v.number()
   }).index("by_sessionId", ["sessionId"])
     .index("by_ledByTeacherId", ["ledByTeacherId"])

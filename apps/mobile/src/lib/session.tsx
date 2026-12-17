@@ -22,6 +22,7 @@ import {
 } from "@/components/ui";
 import { ChooseProfile, type ProfileChoice } from "@/screens/choose-profile";
 import { AcademyOnboarding } from "@/screens/onboarding";
+import { AccountPrivacy } from "@/components/account-privacy";
 import { api } from "./data";
 
 type Ready = Extract<
@@ -177,6 +178,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
         <Title>Verifique seu acesso</Title>
         <Notice error={task.error} />
         <Button label="Tentar novamente" onPress={() => void checkAccount()} />
+        <AccountPrivacy />
         <SignOut />
       </Page>
     );
@@ -189,9 +191,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
       <Page>
         <Title>Configuração da academia</Title>
         <Copy>
-          Ative a assinatura da academia no portal web. Se recebeu um convite,
-          confirme se entrou com o e-mail cadastrado pela academia.
+          Este login ainda não tem acesso a uma academia. Se recebeu um convite,
+          confira se entrou com o e-mail cadastrado pela academia.
         </Copy>
+        <AccountPrivacy />
         <SignOut />
       </Page>
     );
@@ -226,19 +229,22 @@ export function SessionGate({ children }: { children: ReactNode }) {
 
   return (
     <Profile.Provider value={status}>
-      {status.academySubscriptionInactive || status.studentAccessDisabled ? (
+      {status.academySubscriptionInactive || status.studentAccessDisabled || status.academyModerationBlocked ? (
         <Page>
           <Title>
-            {status.studentAccessDisabled
+            {status.studentAccessDisabled || status.academyModerationBlocked
               ? "Acesso desativado"
               : "Assinatura da academia inativa"}
           </Title>
           <Copy>
-            {status.studentAccessDisabled
+            {status.academyModerationBlocked
+              ? "A moderação bloqueou seu acesso a esta academia."
+              : status.studentAccessDisabled
               ? "Fale com a sua academia para reativar este perfil."
               : "A assinatura da academia é gerenciada pelo portal web."}
           </Copy>
           <Profiles />
+          <AccountPrivacy />
         </Page>
       ) : (
         children

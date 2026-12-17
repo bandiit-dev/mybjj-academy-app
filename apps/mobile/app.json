@@ -42,10 +42,11 @@
       ]
     ],
     "ios": {
-      "bundleIdentifier": "com.igormiguelbs.mybjjacademy-mobile",
+      "bundleIdentifier": "com.bandiitdev.mybjjacademy-mobile",
       "infoPlist": {
         "NSCameraUsageDescription": "Tire fotos para adicionar ao cadastro ou ao registro da aula.",
-        "NSPhotoLibraryUsageDescription": "Selecione fotos para adicionar ao cadastro ou ao registro da aula."
+        "NSPhotoLibraryUsageDescription": "Selecione fotos para adicionar ao cadastro ou ao registro da aula.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {

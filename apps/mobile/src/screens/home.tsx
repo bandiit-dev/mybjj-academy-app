@@ -3,6 +3,7 @@ import { BeltGraphic } from "@/components/belt-graphic";
 import { useUser } from "@clerk/expo";
 import { AppState, Pressable, View } from "react-native";
 import { AccountSelector, AccountSignOut } from "@/components/app-account";
+import { AccountPrivacy } from "@/components/account-privacy";
 import {
   AppAvatar,
   AppBadge,
@@ -579,6 +580,12 @@ function StaffAccount() {
           icon: "academy",
           route: "/academia",
         },
+        {
+          title: "Moderação de fotos",
+          detail: "Denúncias e fotos para aprovação",
+          icon: "students",
+          route: "/moderacao",
+        },
       ] as const)
     : ([
         {
@@ -631,6 +638,7 @@ function StaffAccount() {
           ))}
         </AppCard>
       </View>
+      <AccountPrivacy />
     </AppPage>
   );
 }

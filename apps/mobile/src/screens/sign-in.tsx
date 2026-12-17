@@ -18,6 +18,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { colors } from "@/components/ui";
+import { PrivacyPolicyLink } from "@/components/account-privacy";
 
 const background = require("../../assets/login/background.png");
 const mail = require("../../assets/login/mail.png");
@@ -465,6 +466,7 @@ export function SignInScreen() {
                   </Pressable>
                 </>
               )}
+              {step === "email" && <PrivacyPolicyLink />}
               {(!!error ||
                 step === "password" ||
                 step === "emailCode" ||

@@ -1,6 +1,6 @@
 # Design system
 
-Last updated **2026-12-09** · implementation reviewed at `12d8f6dde080d744a8e9898d8aaf5fbdfa890e41` with the mobile sign-in redesign.
+Last updated **2026-12-17** · App Store review changes reviewed against `77e6366afda7503589b3ae75f6c8a4afa5edb490`.
 
 ## Visual foundations
 
@@ -17,6 +17,8 @@ My BJJ Academy uses a monochrome wordmark, a black or white shell depending on t
 The portal uses 14 px navigation, 12 px compact labels and 10 px secondary sidebar text. Most cards use 16–24 px of spacing and rounded borders. The 240 px desktop sidebar uses 24 px vertical and 16 px horizontal padding with 8 px link corners. Web auth cards use a shadow of `0 4px 20px rgba(0, 0, 0, 0.06)` above the background pattern. Native cards use 16 dp padding and corner radius with a 1 dp border and 12 dp inner gaps. Native text uses 26 dp page titles, 16 dp section headings and fields, and 14 dp body copy with 21 dp line height. Native fields and buttons have a 46 dp minimum height and 10 dp radius. Landing sizes flow from Tailwind classes, with larger headings, generous section spacing, rounded CTA links and restrained shadows.
 
 [Portal styles](../apps/admin/app/styles.css) · [Landing styles](../apps/landing/app/globals.css) · [Native primitives and tokens](../apps/mobile/src/components/ui.tsx)
+
+Privacy and moderation reuse native bordered cards, button styles and labeled form fields. Destructive actions show a confirmation dialog.
 
 The redesigned native views share branded safe-area headers, a floating, role-aware tab bar, bordered cards, status badges, native date and time controls and fixed save actions. Student views share a belt graphic with degree markings and use a compact version in staff lists and the admin dashboard. Searchable lists combine a native search field with status, modality or unit filters. Class records use labeled camera controls, attendance buttons and a protected image preview. The launch view uses the Figma wordmark and full-viewport pattern at 30% opacity. [App Version primitives](../apps/mobile/src/components/app-version.tsx) · [Launch](../apps/mobile/src/components/launch-screen.tsx)
 

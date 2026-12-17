@@ -24,6 +24,8 @@ const photo = {
 
 function fixture(subject: string | null) {
   const tables: Record<string, any[]> = {
+    academyModerationBlocks: [],
+    photoReports: [],
     students: [
       { ...student },
       { ...student, _id: "peer", clerkUserId: "peer-login", picture: "", photoId: undefined },
@@ -63,9 +65,11 @@ function fixture(subject: string | null) {
       },
       query: (table: string) => ({ withIndex: (_index: string, predicate: (q: any) => void) => {
         let matches = tables[table];
-        predicate({ eq: (field: string, value: unknown) => {
+        const range = { eq: (field: string, value: unknown) => {
           matches = matches.filter(row => field.split(".").reduce((obj, key) => obj?.[key], row) === value);
-        } });
+          return range;
+        } };
+        predicate(range);
         return {
           collect: async () => matches, unique: async () => matches[0] ?? null,
           first: async () => matches[0] ?? null, take: async (limit: number) => matches.slice(0, limit),

@@ -1,6 +1,6 @@
 # Data model
 
-Last updated **2026-12-08** · implementation reviewed at `f5e3ece681baca8f69224fd48763ec2a477ed8dc`.
+Last updated **2026-12-17** · App Store review changes reviewed against `77e6366afda7503589b3ae75f6c8a4afa5edb490`.
 
 ## Relationships and tenant boundaries
 
@@ -56,7 +56,8 @@ The active academy/profile is derived from Clerk identity, stored memberships an
 | `enrollments`, `attendance` | Student intention and staff result for a session. One record of each kind per student and session. |
 | `images`, `classPhotoRemovalEvents` | Managed branding/student image metadata and audit trail of class photo replacement, removal or expiry. Binary files are stored in Convex `_storage`. Class session photos are referenced by the log itself. |
 | `studentGraduations`, `graduationRules` | Rank/degree change history and retained legacy custom-rule table. Current eligibility reference uses IBJJF code. |
-| `privacyRequests`, `privacyRequestEvents`, `retentionRules` | Scoped protocol, event trail and versioned retention policy. Missing gym denotes platform scope. |
+| `privacyRequests`, `privacyRequestEvents`, `retentionRules` | Scoped protocol, event trail and versioned retention policy. Missing gym denotes platform scope. An optional `requesterClerkUserId` identifies a self-service deletion case. |
+| `photoReports`, `academyModerationBlocks` | Photo review records reference a storage ID, report scope and actual uploader when known. Access blocks are indexed by academy and Clerk user. |
 | `academyRateLimits` | Fixed-window counters pruned by expiration. |
 
 Data minimization and lifecycle controls include expiring unattached student uploads, replacing old photo references, class-photo retention and privacy cleanup preview. Legacy default plans and photo/link migrations are documented in [deployment](DEPLOYMENT.md#schema-migrations-and-operational-jobs). Nonpayment of student tuition preserves account and ledger records.
@@ -77,7 +78,7 @@ Fields marked with `?` are optional. Field and index references follow the schem
 
 | Table | Fields | Indexes and their ordered keys |
 | --- | --- | --- |
-| `privacyRequests` | `gymId?: Id<gyms>, kind: "access" \| "correction" \| "deletion", status: "received" \| "verification" \| "review" \| "completed", requesterName: string, requesterEmail: string, representation: "self" \| "representative", subjectName?: string, description: string, receivedOn: string, dueOn?: string, assignedTo: string, assignedToName: string, identityVerifiedAt?: number, outcome?: "fulfilled" \| "partial" \| "declined", resolution?: string, revision: number, updatedAt: number` | `by_gymId(gymId)`, `by_gym_status(gymId, status)` |
+| `privacyRequests` | `gymId?: Id<gyms>, kind: "access" \| "correction" \| "deletion", status: "received" \| "verification" \| "review" \| "completed", requesterName: string, requesterEmail: string, representation: "self" \| "representative", subjectName?: string, description: string, receivedOn: string, dueOn?: string, assignedTo: string, assignedToName: string, identityVerifiedAt?: number, outcome?: "fulfilled" \| "partial" \| "declined", resolution?: string, revision: number, updatedAt: number` | `by_gymId(gymId)`, `by_gym_status(gymId, status)`, `by_requester_kind(requesterClerkUserId, kind)` |
 | `privacyRequestEvents` | `requestId: Id<privacyRequests>, actorId: string, actorName: string, status: "received" \| "verification" \| "review" \| "completed", kind: "registered" \| "assigned" \| "statusChanged"` | `by_request(requestId)` |
 | `retentionRules` | `gymId?: Id<gyms>, category: "reminders" \| "unlinkedPhotos" \| "studentRecords" \| "studentPayments" \| "portalBilling" \| "backups" \| "requests", version: number, status: "draft" \| "approved", purpose: string, storageLocation: string, startEvent: string, retentionDays?: number, disposition: "delete" \| "anonymize" \| "minimize" \| "review", exceptions: string, authoredBy: string, authoredByName: string, approvedBy?: string, approvedByName?: string, approvedAt?: number` | `by_gym_category_version(gymId, category, version)`, `by_gym_category_status_version(gymId, category, status, version)` |
 | `academySelections` | `clerkUserId: string, gymId: Id<gyms>, studentId?: Id<students>` | `by_clerkUserId(clerkUserId)` |

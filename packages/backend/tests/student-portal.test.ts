@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { classPhotoRetentionDays } from "../convex/lib/privacy";
 import { getStudentAttendanceHistory } from "../convex/attendance";
+import { resolve as resolvePhotoReport } from "../convex/photoReports";
 import { createClass, getStaffClasses, updateClass } from "../convex/classes";
 import {
   changeStaffScheduleOccurrence,
@@ -18,6 +19,7 @@ import {
   getStaffScheduleOccurrence,
   getStaffSessionLog,
   getStaffSessionPhoto,
+  reportStaffSessionPhoto,
   getTeacherClassHistory,
   getMonthlyTeachingCounts,
   markStaffSessionPresence,
@@ -144,6 +146,8 @@ function fixture(subject = "student-login") {
     status: "Scheduled",
   };
   const tables: Record<string, any[]> = {
+    academyModerationBlocks: [],
+    photoReports: [],
     billingAccounts: ["gym", "elsewhere"].map(gymId => ({
       gymId, status: "active", priceId: "price_test", paidThrough: Date.UTC(2199, 0, 1),
     })),
@@ -878,7 +882,7 @@ test("assigned staff can register a past recurring class without creating duplic
 test("the session photo stays private and is replaced without losing notes", async (t) => {
   let now = clock;
   t.mock.method(Date, "now", () => now);
-  const { ctx } = fixture("teacher-login");
+  const { ctx, tables } = fixture("teacher-login");
   const deleted: string[] = [];
   const services = {
     ...ctx,
@@ -888,7 +892,18 @@ test("the session photo stays private and is replaced without losing notes", asy
   const photo = handler(resolveStaffSessionPhoto);
   const save = handler(saveStaffSessionPhoto);
   const log = () => handler(getStaffSessionLog)(services, { sessionId });
+  const admin = { ...services, auth: { getUserIdentity: async () => ({ subject: "admin-login" }) } };
+  tables.teachers.push({ _id: "admin", clerkUserId: "admin-login", gymIds: ["gym"], userType: "Admin" });
+  tables.teachers.push({ _id: "other-admin", clerkUserId: "other-admin-login", gymIds: ["elsewhere"], userType: "Admin" });
+  const decision = handler(resolvePhotoReport);
+  const approve = () => decision(admin, { reportId: tables.photoReports.at(-1)._id, remove: false, blockUploader: false });
   await save(services, { sessionId, notes: "Primeiro registro", storageId: "photo-one" });
+  assert.equal(await photo(services, { sessionId }), null);
+  assert.equal((await log()).groupPhotoPending, true);
+  await assert.rejects(decision({ ...admin, auth: { getUserIdentity: async () => ({ subject: "other-admin-login" }) } }, {
+    reportId: tables.photoReports[0]._id, remove: false, blockUploader: false,
+  }), /indisponível nesta academia/);
+  await approve();
   assert.equal(await photo(services, { sessionId }), "photo-one");
   assert.equal((await log()).groupPhotoUpdatedAt, clock);
 
@@ -916,10 +931,18 @@ test("the session photo stays private and is replaced without losing notes", asy
   assert.equal(await photo(services, { sessionId }), "photo-one");
   now++;
   await save(services, { sessionId, notes: (await log()).notes, storageId: "photo-two" });
+  assert.equal(await photo(services, { sessionId }), null);
+  await approve();
   assert.equal(await photo(services, { sessionId }), "photo-two");
   assert.equal((await log()).notes, "Notas atualizadas");
   assert.equal((await log()).groupPhotoUpdatedAt, now);
   assert.deepEqual(deleted, ["photo-one"]);
+  await handler(reportStaffSessionPhoto)(services, { sessionId, expectedUploadedAt: now, reason: "Foto sem autorização." });
+  assert.equal(await photo(services, { sessionId }), null);
+  await decision(admin, { reportId: tables.photoReports.at(-1)._id, remove: true, blockUploader: true });
+  assert.deepEqual(deleted, ["photo-one", "photo-two"]);
+  await assert.rejects(log(), /bloqueado pela moderação/);
+  assert.equal(tables.academyModerationBlocks[0].gymId, "gym");
 });
 
 test("class photos preserve notes, record the remover and expire independently", async t => {

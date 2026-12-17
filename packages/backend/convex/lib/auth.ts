@@ -31,6 +31,11 @@ export async function getProfilesByClerkId(ctx: AuthCtx, clerkUserId: string) {
 
 export type AcademyRole = "admin" | "teacher" | "student";
 
+export function getModerationBlock(ctx: AuthCtx, gymId: Id<"gyms">, clerkUserId: string) {
+  return ctx.db.query("academyModerationBlocks")
+    .withIndex("by_gym_user", q => q.eq("gymId", gymId).eq("clerkUserId", clerkUserId)).unique();
+}
+
 export function isStudentAccessDisabled(student: Doc<"students"> | null | undefined) {
   return student?.userType !== "Admin" && student?.plan?.isActive === false;
 }
@@ -116,6 +121,9 @@ export async function resolveAcademyMembership(ctx: AuthCtx, clerkUserId: string
 export async function getCurrentPrincipal(ctx: AuthCtx, options: {skipSubscription?: boolean} = {}) {
   const identity = await getAuthUserIdentity(ctx);
   const { teachers, students, active } = await resolveAcademyMembership(ctx, identity.subject);
+  if (active && await getModerationBlock(ctx, active.gymId, identity.subject)) {
+    throw new ConvexError("Seu acesso a esta academia foi bloqueado pela moderação.");
+  }
   const teacher = active ? teachers.find(item => item._id === active.profile._id) : teachers[0];
   const student = active ? students.find(item => item._id === active.profile._id) : students[0];
   const isAdmin = active ? active.role === "admin" :

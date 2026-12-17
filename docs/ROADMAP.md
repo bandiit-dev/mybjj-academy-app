@@ -1,10 +1,10 @@
 # Roadmap and recommendations
 
-Last updated **2026-12-08** · implementation reviewed at `f5e3ece681baca8f69224fd48763ec2a477ed8dc`.
+Last updated **2026-12-17** · App Store review changes reviewed against `77e6366afda7503589b3ae75f6c8a4afa5edb490`.
 
 ## Current direction
 
-The latest repository work establishes the native mobile app while keeping the web portal for platform subscription management and privacy actions. Security changes add tenant scoping and reduce response fields, protect media, bound selected operations and add payment history. These describe repository direction. No dated plan or approval record for future work was found.
+The latest repository work establishes the native mobile app while keeping the web portal for platform subscription management and privacy case processing. The native app supports requesting account deletion and moderating private photos. Security changes add tenant scoping and reduce response fields, protect media, bound selected operations and add payment history. These describe repository direction. No dated plan or approval record for future work was found.
 
 ## Short-term priorities
 

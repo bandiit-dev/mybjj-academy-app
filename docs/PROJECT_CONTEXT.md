@@ -1,6 +1,6 @@
 # My BJJ Academy product context
 
-Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the two App Version implementation passes.
+Last updated **2026-12-17** · App Store review changes reviewed against `77e6366afda7503589b3ae75f6c8a4afa5edb490`.
 
 ## Product and audience
 
@@ -33,7 +33,7 @@ An academy owner can start a seven-day card-free trial with up to 25 active stud
 
 The repository includes a public marketing site, a responsive web portal and a native iOS/Android app. The web and native clients use Convex for operational data and Clerk for identity. The site and portal use Next.js. The mobile app uses Expo and React Native. Resend sends tuition reminder emails. GA4 through Google Tag Manager measures opted-in landing interactions. The web hosting configuration targets Vercel.
 
-The native app sends subscription management to the web and has no privacy workspace. The App Version designs cover native launch, all role-based home views, family selection, classes and attendance, staff and academy management, student details and tuition. Native release and physical device coverage require verification. Tuition entry is manual. No PIX reconciliation, Wellhub or TotalPass integration, WhatsApp reminders or face recognition workflow was found in the analyzed code. Production configuration, availability and adoption require verification separately from repository behavior.
+The web portal manages platform subscriptions and processes privacy cases. The native app lets account holders request deletion and academy admins moderate private photos. The App Version designs cover native launch, all role-based home views, family selection, classes and attendance, staff and academy management, student details and tuition. Native release and physical device coverage require verification. Tuition entry is manual. No PIX reconciliation, Wellhub or TotalPass integration, WhatsApp reminders or face recognition workflow was found in the analyzed code. Production configuration, availability and adoption require verification separately from repository behavior.
 
 ## Terminology
 

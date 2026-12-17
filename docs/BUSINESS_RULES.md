@@ -1,6 +1,6 @@
 # Business rules
 
-Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the two App Version implementation passes.
+Last updated **2026-12-17** · App Store review changes reviewed against `77e6366afda7503589b3ae75f6c8a4afa5edb490`.
 
 ## Identity and academy access
 
@@ -55,6 +55,8 @@ Native staff summaries use the same academy and assignment checks as session rec
 
 - Student and branding uploads accept JPEG or PNG up to 2 MiB, with content signatures checked. Group photos use JPEG under the same size limit. Student images are linked to an authorized academy. Unattached student uploads expire after 24 hours. Class photos are restricted to authorized staff, can be replaced or removed and become unavailable after 180 days. The cleanup job deletes expired photos with indexed upload timestamps and preserves session and attendance history. Photo removal is audited by reason.
 - Invitation confirmation limits are 60 per user and 120 per academy per clock hour. Photo upload limits are 60 per user and 240 per academy per clock hour.
+- Teacher group photos require admin approval. A report hides the specific photo until an admin reviews it. Removal checks the current photo version. Blocking an uploader applies to the selected academy and can be reversed by an academy admin.
+- A signed-in account holder can request deletion from the app independently of a student or academy selection. One open case is retained per Clerk identity. Operators process applicable deletions and record any data that must be retained.
 - Privacy case scope is selected academy or platform workspace. Cases track verification, assignee, status, outcome and an event history. Access requests default to a 15-day deadline and reject later dates under the product rule. Updates validate a version and state transition, and completion generally follows verification and review. Retention policy changes create drafts that can be approved in scope. A reminder cleanup preview computes eligible records under its rule. See [deployment](DEPLOYMENT.md) for implemented cleanup jobs.
 
 [Privacy operations](../packages/backend/convex/privacy.ts) · [Photo operations](../packages/backend/convex/studentPhotos.ts) · [Image validation](../packages/backend/convex/lib/imageValidation.ts) · [Quotas](../packages/backend/convex/lib/academyLimits.ts)

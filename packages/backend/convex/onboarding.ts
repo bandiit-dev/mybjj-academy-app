@@ -5,7 +5,7 @@ import type { Id } from "./_generated/dataModel";
 import { assertDegree, beltValidator } from "./lib/validators";
 
 import { action, internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { academyMemberships, academySelection, getAcademyChoices, getAuthUserIdentity, getProfilesByClerkId, isStudentAccessDisabled, resolveAcademyMembership } from "./lib/auth";
+import { academyMemberships, academySelection, getAcademyChoices, getAuthUserIdentity, getModerationBlock, getProfilesByClerkId, isStudentAccessDisabled, resolveAcademyMembership } from "./lib/auth";
 
 import { INVITATION_PREFIX, profilesWithAccessEmail } from "./lib/accountInvitations";
 
@@ -112,6 +112,7 @@ export const getOnboardingStatus = query({
         profileType: active?.profileType ?? (teacher ? "teacher" as const : "student" as const),
         displayName: active?.profile.name ?? teacher?.name ?? student?.name ?? identity.name ?? "Usuário",
         ...(isStudentAccessDisabled(currentStudent) ? { studentAccessDisabled: true } : {}),
+        ...(active && await getModerationBlock(ctx, active.gymId, identity.subject) ? { academyModerationBlocked: true } : {}),
         ...(!hasPaidPortalAccess(billing) ? { academySubscriptionInactive: true } : {}),
         ...(choices.length > 1 ? {
           activeGymId: active?.gymId,

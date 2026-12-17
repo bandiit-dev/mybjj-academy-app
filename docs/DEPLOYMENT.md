@@ -1,6 +1,6 @@
 # Deployment and operations
 
-Last updated **2026-12-09** · implementation reviewed at `cc236956eb0918f54c850c1b81a2d9fb1b99672c` with the Android package identifier and EAS build profile changes.
+Last updated **2026-12-17** · App Store review changes reviewed against `77e6366afda7503589b3ae75f6c8a4afa5edb490`.
 
 ## Infrastructure and environments
 
@@ -17,6 +17,15 @@ Development and preview should use isolated Clerk, Convex and Stripe resources f
 Use `com.bandiitdev.mybjjacademymobile` for the Play Console app and the production Clerk Android registration. The generated Android project reads its application ID from `expo.android.package` in [app.json](../apps/mobile/app.json). A previously generated Android project needs to be refreshed before it can produce a bundle with that identifier.
 
 From `apps/mobile`, run `pnpm dlx eas-cli@latest build --platform android --profile production`. The [EAS configuration](../apps/mobile/eas.json) builds an Android App Bundle (`.aab`) for store distribution and manages the Android version code remotely. Set `EXPO_PUBLIC_CONVEX_URL` and `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` in the Expo project's `production` environment before building.
+
+Use `com.bandiitdev.mybjjacademy-mobile` as the explicit iOS App ID in Apple Developer, the Bundle ID in App Store Connect, and the iOS bundle identifier in Clerk's production native app registration. Expo reads it from `expo.ios.bundleIdentifier` in [app.json](../apps/mobile/app.json). Verify those registrations and use the `production` build profile for TestFlight.
+
+## Native App Store review
+
+- From the repository root, run `node packages/backend/scripts/seed-app-review.mjs --prod` to prepare password-based Clerk review accounts and an isolated synthetic academy. The script saves the logins in a private file under the Mac user’s Application Support directory.
+- Set `PRIVACY_ACCOUNT_DELETION_INBOX` to the monitored privacy inbox and `PRIVACY_OPERATOR_CLERK_USER_IDS` to the real platform privacy operators. Production needs Resend credentials to deliver receipts and decisions. Verify these settings before broad distribution.
+- For a self-service deletion request, open the platform scope in **Privacidade**, locate the protocol, and verify the Clerk ID and requester. Review active Stripe subscriptions and any necessary transfer of academy management. Remove the Clerk account and erase or anonymize associated data as applicable, including links to dependent profiles and records across academies. Record any required retention and the outcome in the privacy case. Completing the request sends the decision to the verified email.
+- Record the selected release build on a physical iPhone for App Review. A Simulator recording can be used to rehearse the flow.
 
 ## Publishing web and backend
 

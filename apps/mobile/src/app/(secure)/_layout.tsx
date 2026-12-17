@@ -13,6 +13,7 @@ export default function PrivateLayout() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="moderacao" options={{ headerShown: false }} />
       </Stack>
     </SessionGate>
   );

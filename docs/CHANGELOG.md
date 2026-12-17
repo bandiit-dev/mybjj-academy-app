@@ -1,12 +1,14 @@
 # Changelog
 
-Last updated **2026-12-08** · implementation reviewed at `b78f647b948f739eefcbba79abe5ef3057da1a42` with the floating mobile navigation changes.
+Last updated **2026-12-17** · App Store review changes reviewed against `77e6366afda7503589b3ae75f6c8a4afa5edb490`.
 
 Significant repository changes are grouped using [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) categories. There are no Git release tags in the analyzed checkout. Historical entries summarize selected commits under Unreleased without inferring release dates or deployed versions.
 
 ## [Unreleased]
 
 ### Added
+
+- Added mobile account deletion requests, privacy links and academy photo moderation for App Store review.
 
 - Established repository agent guidance, centralized architecture and product documentation and a reproducible AI context export.
 - Added native role-based Expo screens for academy, staff, students and guardians (`f5e3ece`).
@@ -16,6 +18,7 @@ Significant repository changes are grouped using [Keep a Changelog](https://keep
 
 ### Changed
 
+- Updated the iOS bundle identifier to `com.bandiitdev.mybjjacademy-mobile` for TestFlight distribution.
 - Switched native navigation to a floating tab bar and added direct Professores and Mensalidades tabs for administrators.
 - Applied the visible App Version designs for native launch, teacher home and history, class history and editing, occurrence changes, teachers, units, academy settings, the staff menu and student home and profile. Added scoped schedule and roster summaries and displayed the configured tuition price per period.
 - Completed the App Version redesign with Alunos, the student agenda, the student record, Mensalidades, family profile selection, the admin dashboard, the staff class list and the class record.

@@ -1,6 +1,6 @@
 # API reference
 
-Last updated **2026-12-08** · implementation reviewed at `e865810706e268f520ba316b48d75d415541512e` with the two App Version implementation passes.
+Last updated **2026-12-17** · App Store review changes reviewed against `77e6366afda7503589b3ae75f6c8a4afa5edb490`.
 
 ## Clients and contracts
 
@@ -142,9 +142,15 @@ Access abbreviations below refer to the selected academy with an eligible platfo
 | `linkExistingProfile` | mutation · Authenticated with verified email | `{}` | Returns linked true when email and profile match. |
 | `bootstrapAcademyAdmin` | mutation · Authenticated eligible owner | `adminName: string, adminPhone: string, adminBelt: Belt, adminDegree: number, gymName: string, teamName?: string, cnpj: string, gymPhone: string, contactEmail: string, founded: string, unityName: string, unityAddress: string` | Creates academy, initial unit and admin teacher and associates billing. returns their IDs. |
 
+### photoReports
+
+Academy admins call `listPending`, `preview`, `resolve`, `listBlockedAccounts` and `unblock` in the selected academy. Viewers call `classSessions.reportStaffSessionPhoto` or `studentPhotos.report` with the visible photo version and a reason. [Source](../packages/backend/convex/photoReports.ts)
+
 ### privacy
 
 [Source](../packages/backend/convex/privacy.ts)
+
+Any signed-in user can call `requestAccountDeletion` with no arguments. The server checks the verified primary Clerk email and returns the case ID. `getMyAccountDeletion` returns the caller’s latest case status and protocol.
 
 | Operation | Kind and access | Arguments | Result and behavior |
 | --- | --- | --- | --- |

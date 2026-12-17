@@ -12,6 +12,7 @@ import {
   useTask,
 } from "@/components/ui";
 import { api, BELTS, BELT_LABELS, type Belt } from "@/lib/data";
+import { AccountPrivacy } from "@/components/account-privacy";
 
 export function AcademyOnboarding({
   name,
@@ -89,6 +90,7 @@ export function AcademyOnboarding({
           )
         }
       />
+      <AccountPrivacy />
     </Page>
   );
 }

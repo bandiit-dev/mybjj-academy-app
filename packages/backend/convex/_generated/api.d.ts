@@ -10,6 +10,7 @@
 
 import type * as academyLimits from "../academyLimits.js";
 import type * as academyStudents from "../academyStudents.js";
+import type * as appReview from "../appReview.js";
 import type * as attendance from "../attendance.js";
 import type * as billing from "../billing.js";
 import type * as classSessions from "../classSessions.js";
@@ -26,6 +27,7 @@ import type * as lib_accountInvitations from "../lib/accountInvitations.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_ibjjfGraduation from "../lib/ibjjfGraduation.js";
 import type * as lib_imageValidation from "../lib/imageValidation.js";
+import type * as lib_photoModeration from "../lib/photoModeration.js";
 import type * as lib_portalBilling from "../lib/portalBilling.js";
 import type * as lib_privacy from "../lib/privacy.js";
 import type * as lib_requestBody from "../lib/requestBody.js";
@@ -37,7 +39,9 @@ import type * as lib_validators from "../lib/validators.js";
 import type * as monthlyReminderEmails from "../monthlyReminderEmails.js";
 import type * as monthlyReminders from "../monthlyReminders.js";
 import type * as onboarding from "../onboarding.js";
+import type * as photoReports from "../photoReports.js";
 import type * as privacy from "../privacy.js";
+import type * as privacyEmails from "../privacyEmails.js";
 import type * as provisioning from "../provisioning.js";
 import type * as seeds from "../seeds.js";
 import type * as stripe from "../stripe.js";
@@ -58,6 +62,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   academyLimits: typeof academyLimits;
   academyStudents: typeof academyStudents;
+  appReview: typeof appReview;
   attendance: typeof attendance;
   billing: typeof billing;
   classSessions: typeof classSessions;
@@ -74,6 +79,7 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/ibjjfGraduation": typeof lib_ibjjfGraduation;
   "lib/imageValidation": typeof lib_imageValidation;
+  "lib/photoModeration": typeof lib_photoModeration;
   "lib/portalBilling": typeof lib_portalBilling;
   "lib/privacy": typeof lib_privacy;
   "lib/requestBody": typeof lib_requestBody;
@@ -85,7 +91,9 @@ declare const fullApi: ApiFromModules<{
   monthlyReminderEmails: typeof monthlyReminderEmails;
   monthlyReminders: typeof monthlyReminders;
   onboarding: typeof onboarding;
+  photoReports: typeof photoReports;
   privacy: typeof privacy;
+  privacyEmails: typeof privacyEmails;
   provisioning: typeof provisioning;
   seeds: typeof seeds;
   stripe: typeof stripe;

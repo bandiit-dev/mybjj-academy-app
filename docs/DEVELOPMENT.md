@@ -1,6 +1,6 @@
 # Development
 
-Last updated **2026-12-09** · implementation reviewed at `cc236956eb0918f54c850c1b81a2d9fb1b99672c` with the Android splash resource fix.
+Last updated **2026-12-17** · App Store review changes reviewed against `77e6366afda7503589b3ae75f6c8a4afa5edb490`.
 
 ## Prerequisites and setup
 
@@ -34,6 +34,8 @@ Convex definitions live in `packages/backend/convex`. Update the schema and vali
 
 Set `SEED_SECRET` on that deployment and run `pnpm --filter @mybjj/backend seed:dev`. The script checks that the backend and web app use the same development URL and that Clerk test keys are configured. It seeds an administrator, a guardian with dependents and a standalone student in addition to operational example data. Seed credentials are privately written to an ignored env file at `packages/backend/.env.seed.local`. The `--reset-password` argument rotates the development passwords. Keep this file and any test log output with identity data out of committed documentation. The legacy `seed:demo` passes arguments through to `seeds:seedDemoData`. Supply an object with `secret` and optional `adminClerkUserId`, `teacherClerkUserId` and `studentClerkUserId` for that development deployment. [Seed script](../packages/backend/scripts/seed-dev.mjs) · [Seed checks](../packages/backend/convex/seeds.ts)
 
+The App Store review fixture creates isolated admin, teacher, student, guardian and disposable deletion logins. Run `node packages/backend/scripts/seed-app-review.mjs --dev` after publishing the backend locally. An optional dataset name creates a separate academy for permission tests. Credentials are kept in the Mac user’s Application Support directory.
+
 ## Commands and verification
 
 | Task | Command or process |
@@ -54,7 +56,7 @@ Use a native development or Release build for Clerk's native AuthView. From the 
 
 - **Sessão indisponível.** Check the Convex URL, Clerk publishable key, configured issuer and token audience for the same deployment. Check a fresh sign-in as well as an existing cached session. The root provider remounts on session or token-mode changes.
 - **Não foi possível iniciar o app.** After 12 seconds waiting for startup, the app offers a reload. If the production Clerk Frontend API responds with `native_api_disabled`, enable Native API on the production instance and verify the iOS registration matches the signed app's App ID Prefix and Bundle ID. [Clerk Expo production setup](https://clerk.com/docs/guides/development/deployment/expo)
-- **iOS native setup.** Verify `pod --version`, the selected Xcode toolchain and the correct signing team. Build as the signed-in Mac user. When troubleshooting generated native code, inspect any uncommitted native edits before regenerating.
+- **iOS native setup.** Verify `pod --version`, the selected Xcode toolchain and the correct signing team. Build as the signed-in Mac user. The generated Xcode app target should use `com.bandiitdev.mybjjacademy-mobile` in Debug and Release. Inspect local native edits before regenerating the project with Expo Prebuild.
 - **Android build cannot find `drawable/splashscreen_logo`.** The pinned Expo splash plugin needs an Android image to generate the drawable referenced by the launch theme. The transparent image in [app.json](../apps/mobile/app.json) preserves the white native background until the React Native launch screen appears.
 - **Outdated iPhone app name.** The Expo name is set in [app.json](../apps/mobile/app.json). If a previously generated iOS project still uses an older name, check `CFBundleDisplayName` in its `Info.plist` before rebuilding. Install the rebuilt app over the existing installation using the same bundle identifier.
 - **Stripe unavailable or wrong return origin.** Check the Convex secrets, price and webhook pairing for test/live mode. `APP_URL` should be your admin portal origin. Refer to [deployment](DEPLOYMENT.md).

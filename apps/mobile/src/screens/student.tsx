@@ -19,6 +19,7 @@ import {
   appLayout,
 } from "@/components/app-version";
 import { AccountSelector, AccountSignOut } from "@/components/app-account";
+import { AccountPrivacy } from "@/components/account-privacy";
 import { Notice, Pending, confirm, useTask } from "@/components/ui";
 import { StudentAvatar } from "@/components/student-avatar";
 import {
@@ -598,6 +599,7 @@ export function StudentProfile() {
           <AccountSignOut />
         </AppCard>
       </View>
+      <AccountPrivacy />
     </AppPage>
   );
 }

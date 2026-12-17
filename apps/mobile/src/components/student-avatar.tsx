@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Image, Modal, View } from "react-native";
-import { useAction } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { AppAvatar, AppButton, AppHeader, AppPage } from "./app-version";
 import { Notice, useTask } from "./ui";
 import { imageUri } from "./photo";
 import { api, type Id } from "@/lib/data";
+import { PhotoReport } from "./photo-report";
 
 export function StudentAvatar({
   profile,
@@ -12,7 +13,9 @@ export function StudentAvatar({
   profile: { studentId: Id<"students">; name: string; picture?: string | null };
 }) {
   const read = useAction(api.studentPhotos.read);
+  const report = useMutation(api.studentPhotos.report);
   const [uri, setUri] = useState<string>();
+  const [photoId, setPhotoId] = useState<Id<"images">>();
   const [open, setOpen] = useState(false);
   const task = useTask();
   useEffect(() => {
@@ -38,12 +41,13 @@ export function StudentAvatar({
           profile.picture
             ? () =>
                 void task.run(async () => {
-                  const result = uri
-                    ? null
-                    : await read({ studentId: profile.studentId });
-                  if (!uri && !result) throw new Error("Foto indisponível.");
-                  if (result)
-                    setUri(imageUri(result.bytes, result.contentType));
+                  const result = await read({ studentId: profile.studentId });
+                  if (!result) {
+                    setUri(undefined);
+                    throw new Error("Foto indisponível.");
+                  }
+                  setUri(imageUri(result.bytes, result.contentType));
+                  setPhotoId(result.photoId);
                   setOpen(true);
                 })
             : undefined
@@ -77,6 +81,10 @@ export function StudentAvatar({
               style={{ width: "100%", aspectRatio: 1 }}
             />
           )}
+          {photoId && <PhotoReport
+            submit={(reason) => report({ studentId: profile.studentId, photoId, reason })}
+            onReported={() => { setOpen(false); setUri(undefined); setPhotoId(undefined); }}
+          />}
         </AppPage>
       </Modal>
     </View>

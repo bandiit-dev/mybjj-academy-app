@@ -2,9 +2,10 @@ import { reserveAcademyCapacity } from "./lib/academyLimits";
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { action, httpAction, internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { action, httpAction, internalAction, internalMutation, internalQuery, mutation, type QueryCtx } from "./_generated/server";
 import { assertAdminGymScope, getAccessibleGymIds, requireAdmin } from "./lib/auth";
 import { decodeImageBase64, IMAGE_CONTENT_TYPES } from "./lib/imageValidation";
+import { canDisplayPhoto, queuePhotoReview } from "./lib/photoModeration";
 
 export const authorizeUpload = internalMutation({
   args: { gymId: v.id("gyms") },
@@ -60,9 +61,7 @@ export const upload = action({
   },
 });
 
-export const resolvePhoto = internalQuery({
-  args: { studentId: v.string() },
-  handler: async (ctx, { studentId }) => {
+async function accessiblePhoto(ctx: QueryCtx, studentId: string) {
     let viewer: Awaited<ReturnType<typeof getAccessibleGymIds>>;
     try {
       viewer = await getAccessibleGymIds(ctx);
@@ -76,9 +75,31 @@ export const resolvePhoto = internalQuery({
     const student = await ctx.db.get(id);
     if (!student?.photoId || !student.gymIds.some(gymId => gymIds.has(gymId))) return null;
     const image = await ctx.db.get(student.photoId);
-    if (!image?.studentPhotoGymId || image.url || !image.attachedToStudent) return null;
+    if (!image?.studentPhotoGymId || !gymIds.has(image.studentPhotoGymId) || image.url || !image.attachedToStudent) return null;
     if (!IMAGE_CONTENT_TYPES.some(type => type === image.contentType)) return null;
-    return { storageId: image.storageId, contentType: image.contentType };
+    return { student, image, reportedBy: principal.identity.subject };
+}
+
+export const resolvePhoto = internalQuery({
+  args: { studentId: v.string() },
+  handler: async (ctx, { studentId }) => {
+    const photo = await accessiblePhoto(ctx, studentId);
+    if (!photo || !await canDisplayPhoto(ctx, photo.image.storageId)) return null;
+    return { storageId: photo.image.storageId, contentType: photo.image.contentType, photoId: photo.image._id };
+  },
+});
+
+export const report = mutation({
+  args: { studentId: v.id("students"), photoId: v.id("images"), reason: v.string() },
+  handler: async (ctx, { studentId, photoId, reason }) => {
+    const photo = await accessiblePhoto(ctx, studentId);
+    if (!photo?.image.studentPhotoGymId || photo.image._id !== photoId) {
+      throw new ConvexError("A foto foi alterada ou está indisponível.");
+    }
+    await queuePhotoReview(ctx, {
+      gymId: photo.image.studentPhotoGymId, target: { studentId, photoId }, storageId: photo.image.storageId,
+      uploadedBy: photo.image.uploadedBy, reportedBy: photo.reportedBy, reason,
+    });
   },
 });
 
@@ -87,11 +108,12 @@ export const read = action({
   handler: async (ctx, { studentId }): Promise<{
     bytes: ArrayBuffer;
     contentType: string;
+    photoId: Id<"images">;
   } | null> => {
     const photo = await ctx.runQuery(internal.studentPhotos.resolvePhoto, { studentId });
     if (!photo) return null;
     const blob = await ctx.storage.get(photo.storageId);
-    return blob ? { bytes: await blob.arrayBuffer(), contentType: photo.contentType } : null;
+    return blob ? { bytes: await blob.arrayBuffer(), contentType: photo.contentType, photoId: photo.photoId } : null;
   },
 });
 

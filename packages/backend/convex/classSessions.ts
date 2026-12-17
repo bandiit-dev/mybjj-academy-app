@@ -38,6 +38,7 @@ import {
 } from "./classes";
 import { academyToday, addPlanMonths, assertPlanDate } from "./lib/studentPlans";
 import { clearAttendance, writeAttendance } from "./attendance";
+import { canDisplayPhoto, photoReview, queuePhotoReview } from "./lib/photoModeration";
 
 const classPhotoRetentionMs = classPhotoRetentionDays * 86_400_000;
 
@@ -859,7 +860,9 @@ export const getStaffSessionLog = query({
         .map(toName)
         .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
       leadTeacher: teacherInScope(leadTeacher) ? toName(leadTeacher) : null,
-      groupPhotoUpdatedAt: visiblePhoto(log) ? log?.groupPhotoUpdatedAt ?? log?._creationTime ?? null : null,
+      groupPhotoUpdatedAt: visiblePhoto(log) && log?.groupPhotoStorageId && await canDisplayPhoto(ctx, log.groupPhotoStorageId)
+        ? log.groupPhotoUpdatedAt ?? log._creationTime : null,
+      groupPhotoPending: Boolean(log?.groupPhotoStorageId && (await photoReview(ctx, log.groupPhotoStorageId))?.status === "pending"),
       notes: log?.notes ?? "",
       viewerTeacherId: staff.teacher?._id ?? null,
       isAdmin: staff.isAdmin,
@@ -1052,12 +1055,13 @@ async function saveSessionLog(
   if (content.length > 3000)
     throw new ConvexError("A observação deve ter até 3.000 caracteres.");
   const now = Date.now();
+  const uploadedBy = groupPhotoStorageId ? (await getAuthUserIdentity(ctx)).subject : undefined;
   const log = {
     sessionId,
     ledByTeacherId: teacher._id,
     notes: content,
     updatedAt: now,
-    ...(groupPhotoStorageId ? { groupPhotoStorageId, groupPhotoUpdatedAt: Math.max(now, (previous?.groupPhotoUpdatedAt ?? 0) + 1) } : {}),
+    ...(groupPhotoStorageId ? { groupPhotoStorageId, groupPhotoUploadedBy: uploadedBy, groupPhotoUpdatedAt: Math.max(now, (previous?.groupPhotoUpdatedAt ?? 0) + 1) } : {}),
   };
   if (previous) await ctx.db.patch(previous._id, log);
   else await ctx.db.insert("classSessionLogs", log);
@@ -1066,6 +1070,12 @@ async function saveSessionLog(
     teacherIds: [...new Set([...session.teacherIds, teacher._id])],
     updatedAt: now,
   });
+  if (groupPhotoStorageId && uploadedBy && !staff.isAdmin) {
+    await queuePhotoReview(ctx, {
+      gymId: session.gymIds[0], target: { sessionId }, storageId: groupPhotoStorageId,
+      uploadedBy, reportedBy: uploadedBy, reason: "Foto da turma enviada para aprovação.",
+    });
+  }
   if (groupPhotoStorageId && previousPhoto && previousPhoto !== groupPhotoStorageId) {
     await ctx.storage.delete(previousPhoto);
     const identity = await getAuthUserIdentity(ctx);
@@ -1132,9 +1142,25 @@ async function removeGroupPhoto(
     });
   }
   await ctx.db.patch(log._id, {
-    groupPhotoStorageId: undefined, groupPhotoUpdatedAt: undefined,
+    groupPhotoStorageId: undefined, groupPhotoUpdatedAt: undefined, groupPhotoUploadedBy: undefined,
   });
 }
+
+export const reportStaffSessionPhoto = mutation({
+  args: { sessionId: v.id("classSessions"), expectedUploadedAt: v.number(), reason: v.string() },
+  handler: async (ctx, { sessionId, expectedUploadedAt, reason }) => {
+    const { session } = await staffHistorySession(ctx, sessionId);
+    const log = await sessionLog(ctx, sessionId);
+    if (!log?.groupPhotoStorageId || !visiblePhoto(log) || (log.groupPhotoUpdatedAt ?? log._creationTime) !== expectedUploadedAt) {
+      throw new ConvexError("A foto foi alterada ou removida. Atualize a tela.");
+    }
+    const { subject } = await getAuthUserIdentity(ctx);
+    await queuePhotoReview(ctx, {
+      gymId: session.gymIds[0], target: { sessionId }, storageId: log.groupPhotoStorageId,
+      uploadedBy: log.groupPhotoUploadedBy, reportedBy: subject, reason,
+    });
+  },
+});
 
 export const removeStaffSessionPhoto = mutation({
   args: { sessionId: v.id("classSessions"), expectedUploadedAt: v.number() },
@@ -1176,7 +1202,8 @@ export const resolveStaffSessionPhoto = internalQuery({
       return null;
     }
     const log = await sessionLog(ctx, sessionId);
-    return visiblePhoto(log) ? log?.groupPhotoStorageId ?? null : null;
+    return visiblePhoto(log) && log?.groupPhotoStorageId && await canDisplayPhoto(ctx, log.groupPhotoStorageId)
+      ? log.groupPhotoStorageId : null;
   },
 });
 

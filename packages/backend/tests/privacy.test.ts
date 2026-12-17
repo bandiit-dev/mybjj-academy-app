@@ -3,9 +3,11 @@ import { test } from "node:test";
 import {
   approveRetentionRule,
   getAccess,
+  getMyAccountDeletion,
   listRequests,
   previewReminderCleanup,
   registerRequest,
+  registerAccountDeletion,
   reminderCleanupEligibility,
   requestDetails,
   saveRetentionDraft,
@@ -114,6 +116,23 @@ const registration = {
   representation: "self",
   description: "Pediu acesso aos dados.",
 };
+
+test("account deletion requests are account-scoped and reuse the open case", async () => {
+  const { ctx, tables } = fixture();
+  const scheduled: unknown[] = [];
+  const signedIn = { ...ctx("teacher"), scheduler: { runAfter: async (...args: unknown[]) => { scheduled.push(args); } } };
+  const payload = { email: "test@example.com" };
+  const register = handler(registerAccountDeletion);
+  const requestId = await register(signedIn, payload);
+  assert.equal(await register(signedIn, payload), requestId);
+  assert.equal(tables.privacyRequests[0].gymId, undefined);
+  assert.equal(tables.privacyRequests[0].requesterClerkUserId, "teacher");
+  assert.equal(scheduled.length, 1);
+  assert.equal((await handler(getMyAccountDeletion)(signedIn, {})).id, requestId);
+  assert.equal(await handler(getMyAccountDeletion)(ctx("other"), {}), null);
+  assert.equal(await handler(getMyAccountDeletion)(ctx(null), {}), null);
+  await assert.rejects(register(ctx(null), payload), /Entre novamente/);
+});
 const page = { numItems: 20, cursor: null };
 
 test("privacy requests have an access deadline and a scoped verification and decision history", async () => {

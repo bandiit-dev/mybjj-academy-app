@@ -1,7 +1,8 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { action, internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
 import { resolveAcademyMembership } from "./lib/auth";
 import {
   academyRetentionCategories,
@@ -20,6 +21,77 @@ import { reminderLeadDays } from "./monthlyReminders";
 
 const scopeArg = { gymId: v.optional(v.id("gyms")) };
 const dayMs = 86_400_000;
+
+export const getMyAccountDeletion = query({
+  args: {},
+  handler: async ctx => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+    const request = await ctx.db.query("privacyRequests")
+      .withIndex("by_requester_kind", q => q.eq("requesterClerkUserId", identity.subject).eq("kind", "deletion"))
+      .order("desc").first();
+    return request ? { id: request._id, status: request.status, outcome: request.outcome, resolution: request.resolution, dueOn: request.dueOn } : null;
+  },
+});
+
+export const requestAccountDeletion = action({
+  args: {},
+  handler: async (ctx): Promise<Id<"privacyRequests">> => {
+    const identity = await ctx.auth.getUserIdentity();
+    const secret = process.env.CLERK_SECRET_KEY;
+    if (!identity || !secret) throw new ConvexError("Não foi possível verificar sua conta. Entre novamente e tente de novo.");
+    const response = await fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(identity.subject)}`, {
+      headers: { Authorization: `Bearer ${secret}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new ConvexError("Não foi possível verificar sua conta. Tente novamente.");
+    const user = await response.json() as {
+      id: string; primary_email_address_id?: string;
+      email_addresses?: { id: string; email_address: string; verification?: { status: string } }[];
+    };
+    const email = user.id === identity.subject && user.email_addresses?.find(address =>
+      address.id === user.primary_email_address_id && address.verification?.status === "verified",
+    )?.email_address;
+    if (!email) throw new ConvexError("Verifique o e-mail principal da sua conta antes de solicitar a exclusão.");
+    return ctx.runMutation(internal.privacy.registerAccountDeletion, { email });
+  },
+});
+
+export const registerAccountDeletion = internalMutation({
+  args: { email: v.string() },
+  handler: async (ctx, { email }): Promise<Id<"privacyRequests">> => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new ConvexError("Entre novamente para continuar.");
+    const existing = await ctx.db.query("privacyRequests")
+      .withIndex("by_requester_kind", q => q.eq("requesterClerkUserId", identity.subject).eq("kind", "deletion"))
+      .order("desc").first();
+    if (existing && existing.status !== "completed") return existing._id;
+    assertInvitationEmail(email);
+    const requesterName = identity.name?.trim().slice(0, 120) || "Titular da conta";
+    const receivedOn = academyToday();
+    const requestId = await ctx.db.insert("privacyRequests", {
+      kind: "deletion", status: "received", representation: "self",
+      requesterClerkUserId: identity.subject, requesterEmail: email.trim().toLowerCase(), requesterName,
+      description: "Exclusão da conta e dos dados pessoais associados solicitada pelo aplicativo.",
+      receivedOn, dueOn: legalAccessDeadline(receivedOn), assignedTo: "", assignedToName: "Equipe de privacidade",
+      revision: 1, updatedAt: Date.now(),
+    });
+    await ctx.db.insert("privacyRequestEvents", {
+      requestId, actorId: identity.subject, actorName: requesterName, status: "received", kind: "registered",
+    });
+    await ctx.scheduler.runAfter(0, internal.privacyEmails.sendAccountDeletion, { requestId, kind: "received" });
+    return requestId;
+  },
+});
+
+export const privacyEmailDetails = internalQuery({
+  args: { requestId: v.id("privacyRequests") },
+  handler: async (ctx, { requestId }) => {
+    const request = await ctx.db.get(requestId);
+    if (!request?.requesterClerkUserId) return null;
+    return { email: request.requesterEmail, dueOn: request.dueOn, resolution: request.resolution };
+  },
+});
 
 async function access(ctx: QueryCtx) {
   const identity = await ctx.auth.getUserIdentity();
@@ -309,6 +381,9 @@ export const updateRequest = mutation({
       status: patch.status ?? request.status,
       kind: change.type === "assign" ? "assigned" : "statusChanged",
     });
+    if (change.type === "complete" && request.requesterClerkUserId) {
+      await ctx.scheduler.runAfter(0, internal.privacyEmails.sendAccountDeletion, { requestId, kind: "completed" });
+    }
   },
 });
 

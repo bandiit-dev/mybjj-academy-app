@@ -249,6 +249,12 @@ function RequestDetails({
           <dt>E-mail</dt>
           <dd>{request.requesterEmail}</dd>
         </div>
+        {request.requesterClerkUserId && (
+          <div>
+            <dt>Conta Clerk solicitante</dt>
+            <dd>{request.requesterClerkUserId}</dd>
+          </div>
+        )}
         {request.subjectName && (
           <div>
             <dt>Titular</dt>

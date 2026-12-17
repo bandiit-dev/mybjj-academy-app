@@ -18,6 +18,7 @@ import {
   appLayout,
 } from "@/components/app-version";
 import { BeltGraphic } from "@/components/belt-graphic";
+import { PhotoReport } from "@/components/photo-report";
 import {
   Photo,
   imageUri,
@@ -48,6 +49,7 @@ function SessionForm({ id, data }: { id: Id<"classSessions">; data: Log }) {
   const save = useMutation(api.classSessions.saveStaffSessionLog);
   const savePhoto = useAction(api.classSessions.saveStaffSessionLogWithPhoto);
   const removePhoto = useMutation(api.classSessions.removeStaffSessionPhoto);
+  const reportPhoto = useMutation(api.classSessions.reportStaffSessionPhoto);
   const mark = useMutation(api.classSessions.markStaffSessionPresences);
   const correct = useMutation(api.classSessions.correctStaffSessionAttendance);
   const teachers = [
@@ -193,10 +195,15 @@ function SessionForm({ id, data }: { id: Id<"classSessions">; data: Log }) {
             <Photo key={photo.uri} uri={photo.uri} expandLabel="Ampliar" />
           ) : uploadedAt != null ? (
             <SessionPhoto key={uploadedAt} id={id} />
+          ) : data.groupPhotoPending ? (
+            <AppText tone="small">Foto aguardando revisão da academia.</AppText>
           ) : (
             <AppText tone="small">
               Adicione uma foto usando a câmera ou a galeria.
             </AppText>
+          )}
+          {!photo && uploadedAt != null && (
+            <PhotoReport submit={(reason) => reportPhoto({ sessionId: id, expectedUploadedAt: uploadedAt, reason })} />
           )}
           <View style={appLayout.inline}>
             <AppButton

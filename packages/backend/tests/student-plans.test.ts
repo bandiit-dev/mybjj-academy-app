@@ -14,6 +14,7 @@ const monthly = {type: "Mensal" as const, startDate: "2024-01-31", isActive: tru
 
 function context({admin = true, authenticated = true, otherAcademy = false} = {}) {
   const tables: Record<string, any[]> = {
+    academyModerationBlocks: [],
     billingAccounts: [{_id:"billing_1",gymId:"gym_1",status:"active",priceId:"price_test",paidThrough:Date.UTC(2199,0,1)}],
     gyms: [{_id:"gym_1"}, {_id:"gym_2"}],
     teachers: admin ? [{_id:"teacher_1",clerkUserId:"owner",userType:"Admin",gymIds:["gym_1"]}] : [],

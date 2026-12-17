@@ -1,6 +1,6 @@
 # Architecture
 
-Last updated **2026-12-08** · implementation reviewed at `b78f647b948f739eefcbba79abe5ef3057da1a42` with the floating mobile navigation changes.
+Last updated **2026-12-17** · App Store review changes reviewed against `77e6366afda7503589b3ae75f6c8a4afa5edb490`.
 
 ## System overview
 
@@ -18,7 +18,7 @@ flowchart LR
   Convex -->|"Checkout and billing lookups"| Stripe
   Stripe -->|"Signed webhooks"| Convex
   Convex -->|"Verified account lookup and invitations"| Clerk
-  Convex -->|"Scheduled reminder email"| Resend
+  Convex -->|"Reminder and account deletion email"| Resend
 ```
 
 The pnpm workspace contains the three apps, the Convex backend, shared TypeScript and ESLint presets, and a small shared types package. Turbo orchestrates local scripts. Convex owns the database, indexes, scheduled jobs, file storage and application authorization.
@@ -44,7 +44,8 @@ The pnpm workspace contains the three apps, the Convex backend, shared TypeScrip
 2. The account resolver uses verified Clerk email to link eligible pending profiles. Provisioning checks for an existing verified Clerk account before creating an invitation. The server derives the invitation origin from `APP_URL`.
 3. The backend resolves the active academy and profile from memberships and a persisted selection. A role in one academy grants access only within the selected academy. A guardian selection also carries the selected student ID for actions that require it.
 4. Server-side role, relationship and paid-academy checks gate domain functions. The client combines Convex auth and onboarding status to render the correct view. On mobile, the session ID and token mode key the Convex provider scope so a change from the sign-in token template to the session token refreshes that scope. On sign-in with multiple profiles and a linked dependent, the mobile gate waits for the selected academy and student to be reflected in the reactive onboarding status before it mounts the secure routes.
-5. Convex transactions handle database writes and coupled events. Actions handle external I/O, including provider calls and image storage, and invoke internal queries or mutations for scoped reads and writes.
+5. Photo moderation scopes reports to the academy that owns the image. Academy access checks enforce moderation blocks at the selected membership. Account deletion requests use the verified Clerk account and reach the separate platform privacy workspace.
+6. Convex transactions handle database writes and coupled events. Actions handle external I/O, including provider calls and image storage, and invoke internal queries or mutations for scoped reads and writes.
 
 [JWT provider](../packages/backend/convex/auth.config.ts) · [Principal and authorization](../packages/backend/convex/lib/auth.ts) · [Account resolution](../packages/backend/convex/onboarding.ts) · [Native root](../apps/mobile/src/app/_layout.tsx)
 
