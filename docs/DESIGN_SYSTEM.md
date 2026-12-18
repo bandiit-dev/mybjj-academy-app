@@ -1,6 +1,6 @@
 # Design system
 
-Last updated **2026-12-18** · Mobile landing hero and navigation reviewed against baseline `bd600cc41e5ceb7c2aa77ced746b5783323297d8`.
+Last updated **2026-12-18** · Landing hero breakpoints reviewed against baseline `323c482899caf45963dc89f2548402c99b05789f`.
 
 ## Visual foundations
 
@@ -9,7 +9,7 @@ My BJJ Academy uses a monochrome wordmark, a black or white shell depending on t
 | Surface | Type and real palette |
 | --- | --- |
 | Portal | Geist with Arial fallback. Ink `#09090b`, muted `#71717a`, border `#e4e4e7`, paper `#faf9f6`, card `#ffffff`, active sidebar `#27272a`, inactive nav `#a1a1aa`, focus token `--green: #9e9e9e`. The token name is historical. |
-| Landing | Google Sans Flex Variable, Arial fallback. White `#ffffff`, black `#000000` and Tailwind grays. The mobile hero uses white copy on `#1c1b1b` and a white CTA that overlaps the top edge of the full-width photo. On wide screens, the hero copy overlays the photography. |
+| Landing | Google Sans Flex Variable, Arial fallback. White `#ffffff`, black `#000000` and Tailwind grays. The mobile hero uses white copy on `#1c1b1b` and a white CTA that overlaps the top edge of the full-width photo. From `75rem`, the photo fills the hero behind the copy. Hero breakpoints use rem units to match Tailwind's responsive variants. |
 | Native | Bundled Geist Regular, Semibold and Bold. Paper `#faf9f6`, ink `#09090b`, muted `#62626c`, border `#e4e4e7`, card `#ffffff`, green `#14532d`, red `#991b1b`. |
 | Native App Version screens | Instrument Sans for text and controls, Red Hat Text for headings, Red Hat Mono for dates and numbers, and bundled Figma artwork and Material Symbols Outlined. Paper `#f7f3f2`, borders `#c8c5cb`, text `#1c1b1c`, secondary text `#47464b` and black primary actions. |
 | Native sign-in | Red Hat Text Bold for the 24 dp title and Instrument Sans for supporting text and controls. The background runs from `#0e0e0e` through `#141313` to `#2b2a2a`. The 16 dp auth card has an outlined dark field, a light-gray primary button and a divider above the secondary actions. |
