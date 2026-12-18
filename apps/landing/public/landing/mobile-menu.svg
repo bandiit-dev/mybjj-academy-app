@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="fi-rr-menu-burger" clip-path="url(#clip0_0_30)">
+<path id="Vector" d="M23 10.9997H0.999992C0.447708 10.9997 -7.62939e-06 11.4474 -7.62939e-06 11.9997C-7.62939e-06 12.552 0.447708 12.9997 0.999992 12.9997H23C23.5523 12.9997 24 12.552 24 11.9997C24 11.4474 23.5523 10.9997 23 10.9997Z" fill="white"/>
+<path id="Vector_2" d="M23 4.00031H0.999992C0.447708 4.00031 -7.62939e-06 4.44802 -7.62939e-06 5.0003C-7.62939e-06 5.55259 0.447708 6.0003 0.999992 6.0003H23C23.5523 6.0003 24 5.55259 24 5.0003C24 4.44802 23.5523 4.00031 23 4.00031Z" fill="white"/>
+<path id="Vector_3" d="M23 18H0.999992C0.447708 18 -7.62939e-06 18.4477 -7.62939e-06 19C-7.62939e-06 19.5523 0.447708 20 0.999992 20H23C23.5523 20 24 19.5523 24 19C24 18.4477 23.5523 18 23 18Z" fill="white"/>
+</g>
+<defs>
+<clipPath id="clip0_0_30">
+<rect width="24" height="24" fill="white"/>
+</clipPath>
+</defs>
+</svg>

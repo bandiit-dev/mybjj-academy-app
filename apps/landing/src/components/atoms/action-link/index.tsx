@@ -16,6 +16,7 @@ export function ActionLink({
   subtle = false,
   tone = subtle ? "subtle" : "primary",
   radius = "lg",
+  regularOnMobile = false,
   className = "",
   tracking,
 }: {
@@ -24,6 +25,7 @@ export function ActionLink({
   subtle?: boolean;
   tone?: keyof typeof tones;
   radius?: "lg" | "xl";
+  regularOnMobile?: boolean;
   className?: string;
   tracking: LandingEvent;
 }) {
@@ -31,7 +33,7 @@ export function ActionLink({
     <AnalyticsLink
       href={href}
       tracking={tracking}
-      className={`inline-flex min-h-10 items-center justify-center px-4 text-center text-sm font-semibold transition-colors ${radius === "xl" ? "rounded-xl" : "rounded-lg"} ${tones[tone]} ${className}`}
+      className={`inline-flex min-h-10 items-center justify-center px-4 text-center text-sm ${regularOnMobile ? "font-normal sm:font-semibold" : "font-semibold"} transition-colors ${radius === "xl" ? "rounded-xl" : "rounded-lg"} ${tones[tone]} ${className}`}
     >
       {children}
     </AnalyticsLink>

@@ -21,10 +21,12 @@ function scrollToSection(
 export function RevealScope({
   children,
   className,
+  id,
   centerAnchors = false,
 }: {
   children: ReactNode;
   className?: string;
+  id?: string;
   centerAnchors?: boolean;
 }) {
   const scope = useRef<HTMLDivElement>(null);
@@ -76,9 +78,20 @@ export function RevealScope({
     if (current.hash) {
       window.history.replaceState(null, "", current.pathname + current.search);
     }
-    if (!section.hasAttribute("tabindex")) section.tabIndex = -1;
-    section.focus({ preventScroll: true });
-    scrollToSection(section);
+    function navigateToSection(target: HTMLElement) {
+      if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      scrollToSection(target);
+    }
+    const dialog = link.closest("dialog[open]");
+    if (dialog) {
+      // Let the dialog close before focusing a section outside it.
+      dialog.addEventListener("close", () => navigateToSection(section), {
+        once: true,
+      });
+    } else {
+      navigateToSection(section);
+    }
   }
 
   useEffect(() => {
@@ -105,6 +118,7 @@ export function RevealScope({
 
   return (
     <div
+      id={id}
       ref={scope}
       className={className}
       onClickCapture={centerAnchors ? handleAnchor : undefined}

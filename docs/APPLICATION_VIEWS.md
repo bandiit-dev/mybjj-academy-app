@@ -1,6 +1,6 @@
 # Application views
 
-Last updated **2026-12-17** · App Store review changes reviewed against `77e6366afda7503589b3ae75f6c8a4afa5edb490`.
+Last updated **2026-12-18** · Mobile landing hero and navigation reviewed against baseline `bd600cc41e5ceb7c2aa77ced746b5783323297d8`.
 
 ## Navigation and access
 
@@ -12,7 +12,7 @@ In the tables, **admin** means academy administrator, **staff** means admin or t
 
 | View and route | Access and layout | Content, interactions and states | Source |
 | --- | --- | --- | --- |
-| Home `/` | Public. Photo hero with white header and intro, role-based features, plan cards, FAQ, footer. | Anchors scroll to centered sections without changing URL fragment on normal clicks. Switch feature audience, choose trial/Starter/Full, open FAQ, visit portal or contact links. Cookie banner lets visitors accept/reject analytics. Responsive content wraps and stacks. | [Home](../apps/landing/src/screens/home/index.tsx), [components](../apps/landing/src/components) |
+| Home `/` | Public. Brand header and photo hero, role-based features, plan cards, FAQ, footer. On phones, the photo sits below the intro and the logo and menu stay pinned at the top while scrolling. | Anchors scroll to centered sections without changing URL fragment on normal clicks. The left-side mobile drawer contains section links and sign-in. Dismiss it with the close button, the backdrop, or Escape. Switch feature audience, choose trial/Starter/Full, open FAQ, visit portal or contact links. Cookie banner lets visitors accept/reject analytics. | [Home](../apps/landing/src/screens/home/index.tsx), [components](../apps/landing/src/components) |
 | Política de Privacidade `/politica-de-privacidade` | Public. Shared header/footer, constrained legal text column. | Privacy disclosure and contact links. Static text. | [Privacy policy](../apps/landing/src/screens/privacy-policy/index.tsx) |
 | Termos de Uso `/termos-de-uso` | Public. Shared header/footer, constrained legal text column. | Terms and links. Static text. | [Terms](../apps/landing/src/screens/terms-of-use/index.tsx) |
 
